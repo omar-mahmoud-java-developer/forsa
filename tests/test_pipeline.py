@@ -4,6 +4,7 @@ import json
 
 from forsa import pipeline
 from forsa.apply.forms import FormField
+from forsa.models import Job
 from forsa.providers import base as pb
 from forsa.providers import demo  # noqa: F401
 from forsa.store import Store
@@ -115,3 +116,41 @@ def test_failing_source_does_not_stop_run(root, cfg, profile, store):
 def test_last_run_recorded(root, cfg, profile, store):
     _run(root, cfg, profile, store)
     assert json.loads(json.dumps(store.last_run()["summary"]))["new_jobs"] == 5
+
+
+def test_source_notes_reach_the_run_steps(tmp_path, cfg, profile, store):
+    class Noisy(pb.Provider):
+        name = "noisy"
+        notes: list[str] = []
+
+        def search(self, search_cfg):
+            self.notes = ["noisy: something to tell"]
+            return []
+
+    res = pipeline.run(tmp_path, cfg, profile, store, [Noisy()])
+    assert "noisy: something to tell" in res.steps
+
+
+def test_second_sighting_keeps_what_details_found(tmp_path, cfg, profile, store):
+    asked = []
+
+    class Board(pb.Provider):
+        name = "board"
+
+        def search(self, search_cfg):
+            return [Job("1", "board", "Backend Engineer")]
+
+        def details(self, job):
+            asked.append(job.id)
+            job.description, job.company, job.location = "python", "Acme", "Berlin, Germany"
+            job.easy_apply, job.work_mode = True, "remote"
+            job.extra["hiring_contact"] = "jane-doe"
+            return job
+
+    seen = []
+    for _ in range(2):
+        pipeline.run(tmp_path, cfg, profile, store, [Board()], sleep=lambda s: None)
+        row = store.get_job("1")
+        data = json.loads(row["data"])
+        seen.append((row["easy_apply"], row["company"], row["location"], row["score"], data["hiring_contact"]))
+    assert asked == ["1"] and seen[0] == seen[1] and seen[1][0] == 1

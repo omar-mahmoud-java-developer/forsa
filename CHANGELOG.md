@@ -1,6 +1,12 @@
 # Changelog
 All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [SemVer](https://semver.org).
 
+## [Unreleased]
+### Fixed
+- LinkedIn job searches ignored the configured location and returned jobs near the signed-in account. Search now uses
+  the public job listing; an unknown place name is reported, and one failed search no longer loses the others.
+- A job seen again on a later run lost its Easy Apply mark, work mode and hiring contact.
+
 ## [0.1.0] - 2026-11-19
 ### Added
 - Single CLI: `init`, `doctor`, `run`, `digest`, `coach`, `eval`, `status`, `answer`, `login`, `reset-session`, `schedule`.

@@ -60,18 +60,80 @@ def test_parse_detail():
     assert j.company == "Acme Co" and j.easy_apply and j.work_mode == "hybrid" and "Python" in j.description
 
 
-def test_provider_with_mocked_mcp_server(cfg):
-    fs = FakeSession()
-    p = LinkedInProvider(session_factory=lambda: fs)
-    jobs = p.search(cfg["search"])
-    assert {j.id for j in jobs} == {"111", "222"}
+def listing(ids, location="Berlin, Germany"):
+    title = '<h3 class="base-search-card__title">Backend Engineer</h3>'
+    return "".join(f'<li><div data-entity-urn="urn:li:jobPosting:{i}">{title}'
+                   f'<span class="job-search-card__location">{location}</span></div></li>' for i in ids)
+
+
+def provider(get, session=None):
+    return LinkedInProvider(session_factory=lambda: session or FakeSession(), http_get=get, sleep=lambda s: None)
+
+
+def search_cfg(cfg, *places, titles=("Backend Engineer",)):
+    cfg["search"].update(titles=list(titles), locations=[{"name": p} for p in places])
+    return cfg["search"]
+
+
+def test_search_uses_public_listing_and_details_use_mcp(cfg):
+    fs, urls = FakeSession(), []
+
+    def get(u):
+        urls.append(u)
+        return listing([111, 222])
+
+    p = provider(get, fs)
+    jobs = p.search(search_cfg(cfg, "Germany"))
+    assert [j.id for j in jobs] == ["111", "222"] and jobs[0].location == "Berlin, Germany"
+    assert jobs[0].url == "https://www.linkedin.com/jobs/view/111/"
+    assert "location=Germany" in urls[0] and "f_TPR=r259200" in urls[0]
+    assert fs.calls == [] and p.channel.used == ["public"] and p.notes == []
     p.details(jobs[0])
-    tools = {t for t, _ in fs.calls}
-    assert tools == {"search_jobs", "get_job_details"}
-    assert p.channel.used and set(p.channel.used) == {"mcp"}
-    assert fs.calls[0][1]["date_posted"] == "r259200"
+    assert [t for t, _ in fs.calls] == ["get_job_details"]
     p.close()
     assert fs.calls[-1][0] == "close_session"
+
+
+def test_search_works_without_the_mcp_server(cfg):
+    def broken():
+        raise AssertionError("search must not start the signed-in server")
+
+    p = LinkedInProvider(session_factory=broken, http_get=lambda u: listing([5]), sleep=lambda s: None)
+    assert [j.id for j in p.search(search_cfg(cfg, "Germany"))] == ["5"]
+
+
+def test_remote_location_marks_jobs_remote_without_warning(cfg):
+    p = provider(lambda u: listing([7], "Austin, TX"))
+    assert p.search(search_cfg(cfg, "Remote"))[0].work_mode == "remote" and p.notes == []
+
+
+def test_unknown_place_is_reported(cfg):
+    p = provider(lambda u: listing([8], "Boise, ID"))
+    p.search(search_cfg(cfg, "Nowhereland"))
+    assert len(p.notes) == 1 and "Nowhereland" in p.notes[0]
+
+
+def test_one_failed_search_does_not_stop_the_rest(cfg):
+    def get(u):
+        if "location=Qatar" in u:
+            raise OSError("boom")
+        return listing([9])
+
+    p = provider(get)
+    assert [j.id for j in p.search(search_cfg(cfg, "Qatar", "Germany"))] == ["9"]
+    assert any("Qatar" in n and "boom" in n for n in p.notes)
+
+
+def test_three_failures_in_a_row_stop_and_raise(cfg):
+    urls = []
+
+    def get(u):
+        urls.append(u)
+        raise OSError("blocked")
+
+    with pytest.raises(RuntimeError, match="blocked"):
+        provider(get).search(search_cfg(cfg, "A1land", "B1land", "C1land", "D1land", "E1land"))
+    assert len(urls) == 3
 
 
 def test_connect_uses_tool(cfg):

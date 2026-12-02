@@ -26,7 +26,8 @@ def test_real_client_against_local_server():
 
 
 def test_provider_over_real_client(cfg):
-    p = LinkedInProvider(session_factory=session)
+    page = ('<li><div data-entity-urn="urn:li:jobPosting:900"><h3 class="base-search-card__title">Backend</h3></div></li>')
+    p = LinkedInProvider(session_factory=session, http_get=lambda u: page, sleep=lambda s: None)
     jobs = p.search(cfg["search"])
     assert jobs and jobs[0].id == "900"
     assert p.details(jobs[0]).company == "Fake Co"

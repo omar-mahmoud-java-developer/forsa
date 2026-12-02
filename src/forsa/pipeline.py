@@ -81,10 +81,12 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
     for p in providers:
         try:
             jobs = p.search(cfg["search"])
+            res.steps += getattr(p, "notes", [])
         except CircuitOpen as ex:
             res.steps.append(f"{p.name}: stopped early ({ex})")
             continue
         except Exception as ex:  # noqa: BLE001 - one failing source must not stop the run
+            res.steps += getattr(p, "notes", [])
             res.steps.append(f"{p.name}: FAILED ({str(ex)[:100]})")
             log.warning("source %s failed: %s", p.name, ex)
             continue
@@ -96,7 +98,9 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
                 except Exception as ex:  # noqa: BLE001
                     log.warning("details failed for %s: %s", j.id, ex)
             elif known:
-                j.description = j.description or known["description"]
+                _remember(j, known)
+            if j.work_mode:
+                j.extra["work_mode"] = j.work_mode
             found.append(j)
         res.steps.append(f"{p.name}: {len(jobs)} jobs")
         res.backends += getattr(getattr(p, "channel", None), "used", []) or [p.name]
@@ -140,6 +144,17 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
     store.add_run(dry, {"new_jobs": res.new_jobs, "scored": res.scored, "steps": res.steps,
                         "applications": res.applications, "connects": res.connects, "backends": res.backends})
     return res
+
+
+def _remember(job: Job, known: dict) -> None:
+    """A job seen again is not re-opened: keep what its details page told us (a search result knows much less)."""
+    data = json.loads(known.get("data") or "{}")
+    job.description = job.description or known["description"]
+    job.company = job.company or known["company"]
+    job.location = job.location or known["location"]
+    job.easy_apply = job.easy_apply or bool(known["easy_apply"])
+    job.work_mode = job.work_mode or data.get("work_mode", "")
+    job.extra = {**data, **job.extra}
 
 
 def _read_mailbox(cfg, store, res, mail_reader) -> list[Job]:

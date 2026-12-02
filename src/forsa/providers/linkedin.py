@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Omar Qenawy
-"""LinkedIn provider (read + optional connect) on top of the reach layer. Fallback: public pages via Jina."""
+"""LinkedIn provider: job search on the public listing; details, people and connect through the signed-in MCP server."""
 
 from __future__ import annotations
 
 import logging
 import re
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from ..models import Job
+from ..reach import linkedin_public
 from ..reach.linkedin import LinkedInChannel
-from ..reach.mcp_client import McpSession, McpUnavailable, server_command
+from ..reach.mcp_client import McpSession, server_command
 from .base import Provider, register
 
 log = logging.getLogger("forsa.linkedin")
@@ -70,18 +73,28 @@ def hiring_contact(result, text: str) -> str:
     return ""
 
 
+def _mentions(cards: list[dict], place: str) -> bool:
+    """True when some card is in the asked place (or the place is empty). Unknown places silently return others."""
+    parts = [p.strip().lower() for p in place.split(",") if p.strip()]
+    return not parts or any(p in c["location"].lower() for c in cards for p in parts)
+
+
 @register("linkedin")
 class LinkedInProvider(Provider):
     name = "linkedin"
     description = "LinkedIn through the pinned MCP server (sign in with `forsa login`)"
 
     def __init__(self, sessions_dir: Path = Path("sessions"), backend_order: list[str] | None = None,
-                 session_factory=None, max_details: int = 15):
+                 session_factory=None, max_details: int = 15,
+                 http_get: Callable[[str], str] | None = None, sleep: Callable[[float], None] | None = None):
         self.channel = LinkedInChannel(sessions_dir, backend_order)
         self.sessions_dir = sessions_dir
         self._factory = session_factory  # tests inject a fake session
         self._session = None
         self.max_details = max_details
+        self.notes: list[str] = []  # lines for the digest about the last search
+        self._get = http_get
+        self._sleep = sleep or time.sleep
 
     def _open(self):
         if self._session is None:
@@ -105,22 +118,42 @@ class LinkedInProvider(Provider):
         return self.channel.check()
 
     def search(self, search_cfg: dict) -> list[Job]:
-        try:
-            s = self._open()
-        except McpUnavailable as ex:
-            log.warning("backend=mcp unavailable (%s); jobs can not be searched without it", ex)
-            return []
-        window = f"r{int(search_cfg['posted_within_days']) * 86400}"
+        """Public listing, one search per title and location. Three failures in a row stop the run's searches."""
+        self.notes = []
+        window = int(search_cfg["posted_within_days"]) * 86400
         jobs: dict[str, Job] = {}
+        failed_in_row, last_error = 0, ""
         for kw in search_cfg["titles"] or search_cfg["keywords"]:
             for loc in search_cfg["locations"] or [{"name": ""}]:
-                name = loc.get("name", "") if isinstance(loc, dict) else str(loc)
-                res = s.call("search_jobs", keywords=kw, location=name, date_posted=window,
-                             max_pages=search_cfg["max_pages"])
-                self.channel.used.append("mcp")
-                log.info("backend=mcp tool=search_jobs keywords=%s", kw)
-                for j in parse_search(res):
-                    jobs.setdefault(j.id, j)
+                entry = loc if isinstance(loc, dict) else {"name": str(loc)}
+                name, geo_id = str(entry.get("name", "")), str(entry.get("geo_id", ""))
+                try:
+                    cards = linkedin_public.search(kw, name, window, search_cfg["max_pages"], geo_id,
+                                                   get=self._get, sleep=self._sleep)
+                except Exception as ex:  # noqa: BLE001 - one search must not lose the others
+                    failed_in_row, last_error = failed_in_row + 1, str(ex)[:100]
+                    self.notes.append(f"linkedin: search '{kw}' in '{name}' failed ({last_error})")
+                    if failed_in_row >= 3:
+                        self.notes.append("linkedin: 3 searches failed in a row, the rest were skipped")
+                        return self._result(jobs, last_error)
+                    continue
+                failed_in_row = 0
+                self.channel.used.append("public")
+                log.info("backend=public search keywords=%s location=%s results=%d", kw, name, len(cards))
+                remote = name.strip().lower() == linkedin_public.REMOTE
+                if cards and not remote and not geo_id and not _mentions(cards, name):
+                    self.notes.append(f"linkedin: no result for '{name}' is located there; check the spelling "
+                                      "(use an English city or country name)")
+                for c in cards:
+                    jobs.setdefault(c["id"], Job(c["id"], "linkedin", c["title"], c["company"], c["location"],
+                                                 url=f"https://www.linkedin.com/jobs/view/{c['id']}/",
+                                                 work_mode="remote" if remote else ""))
+        return self._result(jobs, last_error)
+
+    @staticmethod
+    def _result(jobs: dict[str, Job], last_error: str) -> list[Job]:
+        if not jobs and last_error:
+            raise RuntimeError(f"LinkedIn job search failed: {last_error}")
         return list(jobs.values())
 
     def details(self, job: Job) -> Job:

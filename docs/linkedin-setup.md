@@ -10,6 +10,10 @@
 4. Add `"linkedin"` to `sources.enabled`.
 5. Reset anytime: `forsa reset-session`, then log in again.
 
+**Job search** reads LinkedIn's public job listing (no sign-in), because the signed-in search ignores the place you ask
+for. Write places as English names (`"Germany"`, `"Cairo, Egypt"`, `"Remote"` for remote jobs anywhere). The run warns
+when nothing it found is in a place you asked for. Job details, people search and connect still use your session.
+
 If the server cannot start, `doctor` falls back to read-only public pages (Jina) and prints the fix.
 
 Easy Apply (experimental): `pip install "forsa[apply] @ git+https://github.com/omar-mahmoud-java-developer/forsa.git"`, `patchright install chromium`,
