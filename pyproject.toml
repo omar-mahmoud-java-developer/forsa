@@ -27,7 +27,7 @@ linkedin = [
   "mcp==2.3.0",
   "mcp-server-linkedin==4.29.0; python_full_version >= '3.12.4'",
 ]
-llm = ["anthropic==2.10.0"]
+llm = ["anthropic==2.14.0"]
 apply = ["patchright==1.64.4"]
 dev = ["pytest==9.2.0", "pytest-timeout==2.4.0", "ruff==0.17.5"]
 
