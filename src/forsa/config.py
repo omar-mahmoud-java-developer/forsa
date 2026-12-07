@@ -66,8 +66,11 @@ DEFAULTS: dict[str, Any] = {
                 "senders": ["linkedin.com"], "max_days": 3, "max_messages": 50, "require_auth": True,
                 "folders": ["INBOX"]},
     "schedule": {"times": ["09:00", "17:00"]},
-    # application tracker: applications with no news for N days are marked "ghosted" (0 = never)
-    "tracker": {"ghosted_after_days": 30},
+    # application tracker: follow-up reminder after N days without news; "ghosted" after M days (0 = never)
+    "tracker": {"ghosted_after_days": 30, "follow_up_days": 10},
+    # hiring posts that ask for CVs by email: drafts always; sending needs safety.send_emails AND a click per email
+    "posts": {"enabled": True, "linkedin_searches": [], "min_score": 55, "max_drafts_per_run": 5,
+              "max_sends_per_day": 10, "never_mention": [], "subject": "Application: {role}"},
     "language": "en",
     "sources": {"enabled": ["demo"], "linkedin": {"backend_order": ["mcp", "jina"]},
                 # per-source options, e.g. {"greenhouse": {"boards": ["gitlab"]}, "adzuna": {"country": "gb"}}
@@ -87,7 +90,9 @@ _SCHEMA_TYPES: dict[str, type | tuple[type, ...]] = {
     "scoring.skills": dict, "scoring.weights": dict, "schedule.times": list, "language": str, "sources.enabled": list,
     "search.recruiters.enabled": bool, "search.recruiters.keywords": list, "search.recruiters.locations": list,
     "search.recruiters.max_per_run": int, "search.recruiters.keep_days": int,
-    "tracker.ghosted_after_days": int,
+    "tracker.ghosted_after_days": int, "tracker.follow_up_days": int, "posts.enabled": bool,
+    "posts.linkedin_searches": list, "posts.min_score": int, "posts.max_drafts_per_run": int,
+    "posts.max_sends_per_day": int, "posts.never_mention": list, "posts.subject": str,
     "mailbox.enabled": bool, "mailbox.imap_host": str, "mailbox.imap_port": int, "mailbox.senders": list,
     "mailbox.max_days": int, "mailbox.max_messages": int, "mailbox.require_auth": bool, "mailbox.folders": list,
     "llm.provider": str, "llm.judge_per_run": int, "llm.max_calls_per_run": int, "notify.mode": str, "notify.email_to": str,

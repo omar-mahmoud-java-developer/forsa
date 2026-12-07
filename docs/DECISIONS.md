@@ -77,3 +77,10 @@ is stale. Alternative: build only in Docker/CI (pip users would get no UI).
 **D-19 SQLite from the web server.** One connection per request with `check_same_thread=False` and WAL mode, so
 the background run and dashboard reads do not block each other. Found by the E2E run (HTTP 500 under parallel
 requests).
+
+**D-20 Hiring-post emails: draft, then the user clicks send.** The author's private agent sends CV emails to
+hiring posts automatically. Forsa writes every email as a draft (with a tailored CV) and sends one only when the user
+clicks send AND has set `safety.send_emails: true` and `safety.dry_run: false` in config.json by hand. Caps: 10 a day,
+one email per address per 7 days, a post shared twice gets one email, recipients only from the post text, an
+LLM-written email is used only if it passes length, placeholder, never-mention and factuality checks. Scheduled
+auto-send is not built; it can be added later as another explicit opt-in.

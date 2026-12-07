@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS cv_versions (
   folder TEXT NOT NULL, match INTEGER, factuality TEXT, ats TEXT, sent INTEGER DEFAULT 0, note TEXT,
   UNIQUE(job_id, version)
 );
+CREATE TABLE IF NOT EXISTS posts (
+  id TEXT PRIMARY KEY, source TEXT, author TEXT, author_url TEXT, url TEXT, text TEXT, emails TEXT, posted_at TEXT,
+  hiring INTEGER, score INTEGER, why TEXT, first_seen TEXT, status TEXT NOT NULL DEFAULT 'new', reason TEXT,
+  draft_folder TEXT, sent_at TEXT, sent_to TEXT
+);
+CREATE TABLE IF NOT EXISTS sent_mail (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, post_id TEXT, address TEXT NOT NULL, at TEXT NOT NULL, subject TEXT, text TEXT
+);
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, dry_run INTEGER NOT NULL, summary TEXT
 );
@@ -123,6 +131,10 @@ class Store:
         for name, typ in (("notes", "TEXT"), ("url", "TEXT"), ("cv_version", "INTEGER")):
             if name not in acols:
                 self._add_column("applications", name, typ)
+        pcols = {r["name"] for r in self.db.execute("PRAGMA table_info(people)")}
+        for name, typ in (("kind", "TEXT"), ("why", "TEXT"), ("url", "TEXT"), ("contacted", "INTEGER DEFAULT 0")):
+            if name not in pcols:
+                self._add_column("people", name, typ)
         self.db.execute("CREATE INDEX IF NOT EXISTS jobs_fp ON jobs(fingerprint)")
         row = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
         if row and int(row["value"]) < SCHEMA_VERSION:
@@ -288,6 +300,64 @@ class Store:
         self.db.commit()
         return n
 
+    # ---- hiring posts
+    def upsert_post(self, p: dict) -> bool:
+        old = self.db.execute("SELECT 1 FROM posts WHERE id=?", (p["id"],)).fetchone()
+        if old:
+            self.db.execute("UPDATE posts SET score=?, why=?, hiring=?, emails=? WHERE id=?",
+                            (p.get("score", 0), p.get("why", ""), int(p.get("hiring", False)), json.dumps(p["emails"]),
+                             p["id"]))
+        else:
+            self.db.execute("INSERT INTO posts (id, source, author, author_url, url, text, emails, posted_at, hiring, score,"
+                            " why, first_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (p["id"], p["source"], p.get("author", ""), p.get("author_url", ""), p.get("url", ""),
+                             p["text"], json.dumps(p["emails"]), p.get("posted_at", ""), int(p.get("hiring", False)),
+                             p.get("score", 0), p.get("why", ""), now()))
+        self.db.commit()
+        return old is None
+
+    def posts(self, status: str | None = None) -> list[dict]:
+        q, a = "SELECT * FROM posts", []
+        if status:
+            q += " WHERE status=?"
+            a.append(status)
+        out = []
+        for r in self.db.execute(q + " ORDER BY score DESC, first_seen DESC", a):
+            d = dict(r)
+            d["emails"] = json.loads(d["emails"] or "[]")
+            d["hiring"] = bool(d["hiring"])
+            out.append(d)
+        return out
+
+    def get_post(self, post_id: str) -> dict | None:
+        return next((p for p in self.posts() if p["id"] == post_id), None)
+
+    def set_post(self, post_id: str, **fields) -> None:
+        allowed = {"status", "reason", "draft_folder", "sent_at", "sent_to"}
+        keys = [k for k in fields if k in allowed]
+        if keys:
+            self.db.execute(f"UPDATE posts SET {', '.join(k + '=?' for k in keys)} WHERE id=?",
+                            [fields[k] for k in keys] + [post_id])
+            self.db.commit()
+
+    def add_sent_mail(self, post_id: str, address: str, subject: str, text: str) -> None:
+        self.db.execute("INSERT INTO sent_mail (post_id, address, at, subject, text) VALUES (?,?,?,?,?)",
+                        (post_id, address, now(), subject, text[:6000]))
+        self.db.commit()
+
+    def sent_mail(self) -> list[dict]:
+        return [dict(r) for r in self.db.execute("SELECT * FROM sent_mail ORDER BY at DESC")]
+
+    def sent_today(self) -> int:
+        today = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
+        return self.db.execute("SELECT COUNT(*) FROM sent_mail WHERE at>=?", (today,)).fetchone()[0]
+
+    def follow_ups(self, days: int) -> list[dict]:
+        """Applications sent N+ days ago with no news since (applied/viewed and not updated)."""
+        cut = (dt.datetime.now(dt.UTC) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return [dict(r) for r in self.db.execute(
+            "SELECT * FROM applications WHERE status IN ('applied','viewed') AND updated < ? ORDER BY updated", (cut,))]
+
     # ---- source runs (dashboard "Sources & runs")
     def add_source_run(self, run_id: int | None, source: str, ok: bool, jobs: int, error: str = "", fix: str = "",
                        secs: float = 0.0) -> None:
@@ -362,6 +432,24 @@ class Store:
             q += " WHERE status=?"
             a.append(status)
         return [dict(r) for r in self.db.execute(q + " ORDER BY first_seen DESC", a)]
+
+    def list_person(self, key: str, name: str, kind: str, why: str, url: str = "", headline: str = "") -> bool:
+        """Add someone to the people list (recruiter, hiring contact, post author) with the reason they are there."""
+        t = now()
+        old = self.db.execute("SELECT 1 FROM people WHERE username=?", (key,)).fetchone()
+        if old:
+            self.db.execute("UPDATE people SET last_seen=?, why=COALESCE(NULLIF(?, ''), why) WHERE username=?",
+                            (t, why, key))
+        else:
+            self.db.execute("INSERT INTO people (username, name, headline, location, degree, status, first_seen, last_seen,"
+                            " kind, why, url) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                            (key, name, headline, "", "", "listed", t, t, kind, why, url))
+        self.db.commit()
+        return old is None
+
+    def set_contacted(self, username: str, contacted: bool) -> None:
+        self.db.execute("UPDATE people SET contacted=? WHERE username=?", (int(contacted), username))
+        self.db.commit()
 
     def set_person_status(self, username: str, status: str) -> None:
         self.db.execute("UPDATE people SET status=? WHERE username=?", (status, username))
