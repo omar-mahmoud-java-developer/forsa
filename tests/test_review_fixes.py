@@ -96,7 +96,7 @@ def test_concurrent_migration_of_v1_db(tmp_path):
     threads = [threading.Thread(target=open_store) for _ in range(6)]
     [t.start() for t in threads]
     [t.join() for t in threads]
-    assert errors == []
+    assert errors == [], [repr(e) for e in errors]
 
 
 def test_redirect_to_another_specific_page_is_not_closed():

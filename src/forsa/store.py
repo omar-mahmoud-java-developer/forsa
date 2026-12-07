@@ -80,7 +80,7 @@ class Store:
         # one connection per Store; the web API opens one per request and may close it on another thread
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=15)
         if str(path) != ":memory:":
-            self.db.execute("PRAGMA journal_mode=WAL")  # readers do not block the background run
+            self._wal()
         self.db.row_factory = sqlite3.Row
         self.db.executescript(_SCHEMA)
         row = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
@@ -90,6 +90,20 @@ class Store:
             raise RuntimeError("the database was created by a newer forsa version")
         self._migrate()
         self.db.commit()
+
+    def _wal(self) -> None:
+        """WAL mode so readers do not block the background run. Switching needs a moment of exclusive access, and
+        the PRAGMA does not wait for it, so retry briefly; the mode is stored in the file once any connection sets it."""
+        import time  # noqa: PLC0415
+
+        for i in range(20):
+            try:
+                self.db.execute("PRAGMA journal_mode=WAL")
+                return
+            except sqlite3.OperationalError as ex:
+                if "locked" not in str(ex) and "busy" not in str(ex):
+                    raise
+                time.sleep(0.05 * (i + 1))
 
     def _add_column(self, table: str, name: str, typ: str) -> None:
         try:
