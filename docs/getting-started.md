@@ -10,25 +10,31 @@ pipx install "forsa[linkedin] @ git+https://github.com/omar-mahmoud-java-develop
 From a clone: `pip install -e ".[dev]"`. Extras: `[linkedin]` (MCP client + pinned server), `[llm]` (Anthropic API),
 `[apply]` (experimental Easy Apply browser).
 
-## 2. Create your folder and answer the setup questions
+## 2. Create your folder from your CV
 ```bash
 mkdir my-job-search && cd my-job-search
-forsa init
+forsa init --cv ~/path/to/cv.pdf
 ```
-It asks for your target titles, skills, locations, work modes and seniority, then writes **`config.json`**,
-**`profile.md`** and **`.env`** (all git-ignored) and runs `doctor`. `forsa init --yes` keeps the fake example
-values so you can try everything without any account.
+It reads your CV (PDF, DOCX, TXT or MD) into **`master_cv.json`**, proposes titles, places, work modes, skills and
+seniority, asks you to confirm them and which sources to use, then writes **`config.json`**, **`profile.md`**,
+**`.env`** and **`AGENT.md`** (all git-ignored) and runs `doctor`. Without a CV it uses example values;
+`--yes` accepts the proposal without questions; `--offline` uses only the synthetic demo source.
+Prefer a browser? `forsa serve` (or `docker compose up` in the repo) shows the same setup as a web page.
 
 ## 3. Tell it who you are (`profile.md`)
 Edit `profile.md`: contact details, `years_experience`, skills with years, and ready answers. It is the **only**
 source for application answers; anything it does not say is skipped and flagged.
 See [configuration](configuration.md#profilemd).
 
-## 4. Try a dry run
+## 4. Find jobs, then look at them
 ```bash
-forsa run --dry-run
+forsa run          # free sources, no keys; nothing is ever sent
+forsa jobs         # ids, scores and fit
+forsa serve        # dashboard: http://127.0.0.1:8000
+forsa tailor JOB_ID
 ```
-Open `output/digest.html`. Nothing was sent, applied or connected. Drafts are in `output/drafts/`.
+Each job shows a 0-100 score with the reason per factor. `forsa tailor` writes a tailored CV (DOCX + PDF), a match
+report, a diff and drafts to `output/cv/<job>/vN/`.
 
 ## 5. Use real sources
 - **RSS/Atom feeds** (any board that offers one):
