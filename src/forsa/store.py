@@ -77,7 +77,10 @@ class Store:
     def __init__(self, path: str | Path):
         if str(path) != ":memory:":
             Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)  # owner only
-        self.db = sqlite3.connect(str(path))
+        # one connection per Store; the web API opens one per request and may close it on another thread
+        self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=15)
+        if str(path) != ":memory:":
+            self.db.execute("PRAGMA journal_mode=WAL")  # readers do not block the background run
         self.db.row_factory = sqlite3.Row
         self.db.executescript(_SCHEMA)
         row = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
@@ -100,7 +103,9 @@ class Store:
             if name not in acols:
                 self.db.execute(f"ALTER TABLE applications ADD COLUMN {name} {typ}")
         self.db.execute("CREATE INDEX IF NOT EXISTS jobs_fp ON jobs(fingerprint)")
-        self.db.execute("UPDATE meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
+        row = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+        if row and int(row["value"]) < SCHEMA_VERSION:
+            self.db.execute("UPDATE meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
 
     def close(self) -> None:
         self.db.close()

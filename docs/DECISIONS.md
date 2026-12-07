@@ -69,3 +69,11 @@ documented in CONTRIBUTING and an issue draft.
 
 **D-17 Pushing.** The mission asks for a PR. The branch is pushed and a PR opened only after `privacy-check`,
 gitleaks and tests pass; nothing is merged.
+
+**D-18 Built dashboard is committed.** `web/` builds into `src/forsa/web/`, and that output is committed, so
+`pipx install git+...` and wheels ship the dashboard without Node. CI rebuilds it and fails if the committed build
+is stale. Alternative: build only in Docker/CI (pip users would get no UI).
+
+**D-19 SQLite from the web server.** One connection per request with `check_same_thread=False` and WAL mode, so
+the background run and dashboard reads do not block each other. Found by the E2E run (HTTP 500 under parallel
+requests).
