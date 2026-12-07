@@ -35,7 +35,7 @@ log = logging.getLogger("forsa.api")
 load_builtins()
 WEB_DIST = Path(os.environ.get("FORSA_WEB_DIST") or Path(__file__).parent / "web")
 EDITABLE = {"search", "scoring", "sources", "llm", "tracker", "language", "schedule", "notify"}
-_RUN = {"state": "idle", "started": None, "finished": None, "summary": None, "error": None}
+_RUN: dict[str, Any] = {"state": "idle", "started": None, "finished": None, "summary": None, "error": None}
 _RUN_LOCK = threading.Lock()
 
 

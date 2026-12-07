@@ -85,7 +85,7 @@ def find_skills(text: str, extra: list[str] | None = None) -> list[str]:
             found.setdefault(canon(term), m.start())
     for alias, real in ALIASES.items():
         if real not in found and alias not in ("go", "ts", "js"):  # too ambiguous as plain words
-            m = term_re(alias).search(text)
-            if m:
-                found[real] = m.start()
+            hit = term_re(alias).search(text)
+            if hit:
+                found[real] = hit.start()
     return [k for k, _ in sorted(found.items(), key=lambda kv: kv[1]) if k not in LANGUAGES]

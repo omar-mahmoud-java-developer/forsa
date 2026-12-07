@@ -291,7 +291,8 @@ def parse(text: str) -> dict:
             edu, certs, langs = _education(items)
             cv["education"], cv["certifications"], cv["languages"] = edu, cv["certifications"] + certs, langs
         elif name == "certifications":
-            cv["certifications"] += [c for it in items for c in _split_list(it)] if all(len(i) < 120 for i in items) else items
+            short = all(len(i) < 120 for i in items)
+            cv["certifications"] += [c for it in items for c in _split_list(it)] if short else items
         elif name == "languages":
             cv["languages"] += [x for it in items for x in _split_list(it)]
         else:

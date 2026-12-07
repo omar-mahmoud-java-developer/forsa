@@ -354,12 +354,12 @@ def cmd_coach(a, root: Path) -> int:
     cfg, _prof, store = _setup(root)
     path = resolve(root, cfg["paths"]["data_dir"]) / "suggestions.json"
     if a.apply:
-        items = {s["id"]: s for s in coach.load(path)}
-        if a.apply not in items:
+        by_id = {s["id"]: s for s in coach.load(path)}
+        if a.apply not in by_id:
             print(f"no suggestion '{a.apply}'")
             return 1
         try:
-            print(coach.apply_suggestion(root / "config.json", items[a.apply]))
+            print(coach.apply_suggestion(root / "config.json", by_id[a.apply]))
         except coach.Refused as ex:
             print(f"refused: {ex}")
             return 1

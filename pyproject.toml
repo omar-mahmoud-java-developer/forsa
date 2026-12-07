@@ -79,3 +79,18 @@ ignore = ["E741"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+files = ["src/forsa"]
+
+# Older I/O-heavy modules (browser automation, IMAP, MCP transport) are checked by tests, not by mypy yet.
+[[tool.mypy.overrides]]
+module = ["forsa.reach.*", "forsa.apply.*", "forsa.mailbox", "forsa.privacy"]
+ignore_errors = true
+
+[tool.coverage.run]
+source = ["forsa"]
+omit = ["*/forsa/reach/*", "*/forsa/apply/browser.py", "*/forsa/__main__.py"]

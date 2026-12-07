@@ -138,7 +138,8 @@ class Store:
         return dict(r) if r else None
 
     def jobs(self, min_score: int = 0, tier: str | None = None, include_hidden: bool = False) -> list[dict]:
-        q, args = "SELECT * FROM jobs WHERE score>=?", [min_score]
+        q = "SELECT * FROM jobs WHERE score>=?"
+        args: list = [min_score]
         if tier:
             q += " AND tier=?"
             args.append(tier)

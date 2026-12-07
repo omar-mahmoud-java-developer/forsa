@@ -13,7 +13,7 @@ from .factuality import Checker
 
 
 def _evidence(m: dict, n: int = 3) -> list[tuple[str, str]]:
-    out = []
+    out: list[tuple[str, str]] = []
     for r in m["rows"]:
         if r["status"] == "direct" and r["evidence"]:
             ev = next((e for e in r["evidence"] if not e["where"].startswith(("skills", "headline", "summary"))),

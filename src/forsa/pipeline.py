@@ -383,7 +383,8 @@ def _apply(cfg, profile, store, dry, limiter, driver_factory, res) -> None:
         try:
             r = run_application(driver, job, profile, dry)
         except Exception as ex:  # noqa: BLE001
-            r_ok, why, q = False, f"error: {str(ex)[:80]}", ""
+            r_ok: bool | None = False
+            why, q = f"error: {str(ex)[:80]}", ""
         else:
             r_ok, why, q = r.ok, r.reason, r.question
         store.record_attempt(j["id"], "apply", bool(r_ok), dry, why[:120])

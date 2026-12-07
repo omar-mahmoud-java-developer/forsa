@@ -60,13 +60,13 @@ class LLM:
         if not key:
             raise LLMError("ANTHROPIC_API_KEY is not set")
         try:
-            import anthropic  # type: ignore[import-not-found]
+            import anthropic
         except ImportError as ex:
             raise LLMError("install the extra: pip install 'forsa[llm]'") from ex
         client = anthropic.Anthropic(api_key=key)
         msg = client.messages.create(model=self.model or "claude-haiku-5-5", max_tokens=max_tokens,
                                      messages=[{"role": "user", "content": prompt}])  # no tools passed
-        return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+        return "".join(str(getattr(b, "text", "")) for b in msg.content if getattr(b, "type", "") == "text")
 
     def _cli(self, prompt: str) -> str:
         exe = shutil.which("claude")
