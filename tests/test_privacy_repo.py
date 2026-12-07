@@ -54,3 +54,16 @@ def test_every_source_file_has_spdx_header():
         if "SPDX-License-Identifier:" not in head:
             missing.append(str(p.relative_to(ROOT)))
     assert missing == []
+
+
+def test_no_source_file_is_git_ignored():
+    """Regression: a broad .gitignore pattern (cv/) once hid the src/forsa/cv package from git and the wheel."""
+    import subprocess
+
+    root = Path(__file__).resolve().parent.parent
+    if not (root / ".git").exists():
+        return
+    files = [str(p.relative_to(root)) for p in (root / "src").rglob("*.py")] + \
+            [str(p.relative_to(root)) for p in (root / "tests" / "fixtures").rglob("*") if p.is_file()]
+    out = subprocess.run(["git", "-C", str(root), "check-ignore", *files], capture_output=True, text=True)
+    assert out.stdout.strip() == "", f"ignored by .gitignore: {out.stdout}"
