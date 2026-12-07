@@ -33,6 +33,7 @@ class HimalayasProvider(Provider):
     description = "Himalayas.app remote jobs (public API)"
     homepage = "https://himalayas.app"
     terms = "Free API; link back to Himalayas."
+    probe_url = "https://himalayas.app/jobs/api?limit=1"
 
     def __init__(self, options: dict | None = None, fetch: http.Fetch | None = None):
         self.options, self.fetch = options or {}, fetch

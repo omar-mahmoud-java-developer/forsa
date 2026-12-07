@@ -33,6 +33,7 @@ class RemoteOkProvider(Provider):
     description = "Remote OK remote jobs (public API)"
     homepage = "https://remoteok.com"
     terms = "Free API; link back to Remote OK and mention it as the source."
+    probe_url = API
 
     def __init__(self, options: dict | None = None, fetch: http.Fetch | None = None):
         self.options, self.fetch = options or {}, fetch

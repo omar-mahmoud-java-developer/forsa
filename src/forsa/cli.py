@@ -98,6 +98,14 @@ def cmd_init(a, root: Path) -> int:
     if interactive:
         cfg["llm"]["provider"] = ask("AI writing help (none / claude-cli / anthropic)", "none")
     written = onboarding.write_setup(root, cfg, profile_text)
+    try:
+        from . import agentprompt  # noqa: PLC0415
+
+        agentprompt.write(root, cfgmod.load(root / "config.json"), profmod.load(root / "profile.md"),
+                          onboarding.load_master(root))
+        written.append("AGENT.md")
+    except (cfgmod.ConfigError, profmod.ProfileError):
+        pass
     print(f"\nWrote {', '.join(written)}" + (" and master_cv.json" if suggestion else "") +
           ". Safety: dry_run=true, nothing is ever sent or applied unless you change config.json yourself.")
     print(f"Sources: {', '.join(cfg['sources']['enabled'])}")
@@ -229,6 +237,15 @@ def cmd_add(a, root: Path) -> int:
     print(f"added {job.id}: {job.title} | {job.company or '?'} | score {job.score} ({job.tier})"
           + (" | saved to your tracker" if key else ""))
     print(f"next: forsa tailor {job.id}")
+    return 0
+
+
+def cmd_agent_prompt(a, root: Path) -> int:
+    from . import agentprompt, onboarding  # noqa: PLC0415
+
+    cfg, prof, _store = _setup(root)
+    path = agentprompt.write(root, cfg, prof, onboarding.load_master(root))
+    print(f"wrote {path.name}: point your AI assistant at it (e.g. 'read AGENT.md first'). It is git-ignored.")
     return 0
 
 
@@ -537,6 +554,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--company")
     s.add_argument("--location")
     s.add_argument("--save", action="store_true", help="also put it on your tracker as 'saved'")
+    sub.add_parser("agent-prompt", help="write AGENT.md: a brief for AI assistants built from YOUR profile")
     s = sub.add_parser("stats", help="your funnel: replies and interviews by source, score and tailored CV")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("jobs", help="list stored jobs with ids and scores")
@@ -589,7 +607,8 @@ def main(argv: list[str] | None = None) -> int:
                "reset-session": cmd_reset_session, "schedule": cmd_schedule, "providers": cmd_providers,
                "new-provider": cmd_new_provider, "dashboard": cmd_dashboard, "applications": cmd_applications,
                "track": cmd_track, "cv": cmd_cv, "tailor": cmd_tailor, "jobs": cmd_jobs,
-               "verify": cmd_verify, "add": cmd_add, "stats": cmd_stats, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
+               "verify": cmd_verify, "add": cmd_add, "stats": cmd_stats,
+               "agent-prompt": cmd_agent_prompt, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
     try:
         return handler(args, root)
     except (cfgmod.ConfigError, profmod.ProfileError) as ex:

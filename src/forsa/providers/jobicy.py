@@ -33,6 +33,7 @@ class JobicyProvider(Provider):
     description = "Jobicy remote jobs (public API)"
     homepage = "https://jobicy.com"
     terms = "Free API; credit Jobicy and poll at most once an hour."
+    probe_url = API + "?count=1"
 
     def __init__(self, options: dict | None = None, fetch: http.Fetch | None = None):
         self.options, self.fetch = options or {}, fetch

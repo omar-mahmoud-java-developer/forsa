@@ -33,6 +33,7 @@ class ArbeitnowProvider(Provider):
     description = "Arbeitnow.com jobs in Europe (public API)"
     homepage = "https://www.arbeitnow.com"
     terms = "Free API; credit Arbeitnow as the source."
+    probe_url = API
 
     def __init__(self, options: dict | None = None, fetch: http.Fetch | None = None):
         self.options, self.fetch = options or {}, fetch

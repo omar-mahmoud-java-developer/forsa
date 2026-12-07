@@ -176,3 +176,23 @@ def test_dedupe_across_sources():
     assert out[0].extra["also_on"] == [{"source": "himalayas", "url": "https://b.com/9"}]
     assert out[0].description == "a much longer text"
     assert fingerprint(a) == fingerprint(b)
+
+
+def test_doctor_reports_each_source_with_fix(tmp_path, monkeypatch):
+    from forsa import doctor, onboarding
+
+    cfg = onboarding.build_config(None, ["remotive", "adzuna"])
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    (tmp_path / "profile.md").write_text(onboarding.example_profile())
+    monkeypatch.delenv("ADZUNA_APP_ID", raising=False)
+    checks = {c.name: c for c in doctor.run_all(tmp_path, probe_linkedin=False, probe_sources=True,
+                                                 fetch=_http_error(403))}
+    assert checks["source adzuna"].status == "error" and "ADZUNA_APP_ID" in checks["source adzuna"].fix
+    assert checks["source remotive"].status == "warn" and "access refused" in checks["source remotive"].message
+
+
+def test_agent_prompt_comes_from_profile(cfg, profile):
+    from forsa import agentprompt
+
+    text = agentprompt.render(cfg, profile, None)
+    assert "Jane Doe" in text and "Backend Engineer" in text and "Never invent" in text

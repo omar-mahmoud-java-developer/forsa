@@ -140,7 +140,41 @@ def check_gitignore(root: Path) -> Check:
     return Check("git", OK, "secrets and local data are git-ignored")
 
 
-def run_all(root: Path, linkedin: bool | None = None, probe_linkedin: bool = True) -> list[Check]:
+def check_sources(root: Path, cfg: dict, enabled: list[str], probe: bool, fetch=None) -> list[Check]:
+    """One line per enabled source: key present, quota left, and (with probe) whether its API answers."""
+    from .providers import base as pbase  # noqa: PLC0415
+    from .providers import http as phttp  # noqa: PLC0415
+    from .providers import loader  # noqa: PLC0415
+
+    out = []
+    for name in enabled:
+        if name not in pbase.known() or name in ("linkedin",):
+            continue
+        try:
+            p = loader.create_from_config(name, root, cfg)
+        except Exception as ex:  # noqa: BLE001
+            out.append(Check(f"source {name}", ERROR, f"cannot start: {str(ex)[:100]}", "See `forsa providers`."))
+            continue
+        status, msg = p.check()
+        info = pbase.info(name)
+        fix = ""
+        if status == ERROR and info["needs"]:
+            fix = f"Add {', '.join(info['needs'])} to .env ({info['homepage']}), or remove '{name}' from sources.enabled."
+        elif status == WARN:
+            fix = "See the source's notes in docs/sources.md."
+        url = getattr(p, "probe_url", "")
+        if probe and status == OK and url:
+            try:
+                phttp.get(url, name, attempts=1, fetch=fetch)
+                msg += "; API answers"
+            except phttp.SourceError as ex:
+                status, msg, fix = WARN, str(ex.args[0]), ex.fix
+        out.append(Check(f"source {name}", status, msg, fix))
+    return out
+
+
+def run_all(root: Path, linkedin: bool | None = None, probe_linkedin: bool = True, probe_sources: bool | None = None,
+            fetch=None) -> list[Check]:
     checks = [check_python()]
     c, cfg = check_config(root)
     checks += [c, check_profile(root), check_paths(root, cfg)]
@@ -163,6 +197,7 @@ def run_all(root: Path, linkedin: bool | None = None, probe_linkedin: bool = Tru
                                 "Use `forsa providers` to list names, or `forsa new-provider NAME`."))
         else:
             checks.append(Check("sources", OK, f"enabled: {', '.join(enabled) or 'none'}"))
+        checks += check_sources(root, cfg, enabled, probe_linkedin if probe_sources is None else probe_sources, fetch)
         if "rss" in enabled and not cfg["sources"]["rss"]["feeds"]:
             checks.append(Check("rss", WARN, "rss is enabled but sources.rss.feeds is empty",
                                 'Add {"name": "...", "url": "https://..."} entries to sources.rss.feeds.'))

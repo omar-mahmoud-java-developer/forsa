@@ -30,6 +30,7 @@ class RemotiveProvider(Provider):
     description = "Remotive.com remote jobs (public API)"
     homepage = "https://remotive.com"
     terms = "Free API; link back to Remotive and keep requests to a few per day."
+    probe_url = API + "?limit=1"
 
     def __init__(self, options: dict | None = None, fetch: http.Fetch | None = None):
         self.options, self.fetch = options or {}, fetch

@@ -48,6 +48,7 @@ class HackerNewsProvider(Provider):
     description = "Hacker News 'Who is hiring?' monthly thread (official API)"
     homepage = "https://news.ycombinator.com"
     terms = "Official public API (Algolia); read-only."
+    probe_url = SEARCH + "?tags=story&hitsPerPage=1"
 
     def __init__(self, options: dict | None = None, fetch: http.Fetch | None = None):
         self.options, self.fetch = options or {}, fetch
