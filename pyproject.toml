@@ -76,3 +76,6 @@ ignore = ["E741"]
 "src/forsa/reach/probe.py" = ["E501", "UP", "I"]
 "src/forsa/reach/process.py" = ["E501", "UP", "I"]
 "tests/*" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query"]

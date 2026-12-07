@@ -16,7 +16,6 @@ _PREF_HEAD = re.compile(r"(nice[- ]to[- ]haves?|preferred|bonus|a plus|plus poin
 _OTHER_HEAD = re.compile(r"(benefits|perks|what we offer|about us|about the company|compensation|salary|why join|"
                          r"our offer|how to apply|equal opportunity)", re.I)
 _PREF_INLINE = re.compile(r"(nice to have|is a plus|are a plus|preferred|bonus|ideally|advantageous|desirable)", re.I)
-_REQ_INLINE = re.compile(r"(must|required|requirement|need to|you have|proven|strong|solid|\d\+? years)", re.I)
 
 
 def _blocks(text: str) -> list[tuple[str, str]]:
@@ -41,16 +40,17 @@ def extract(text: str, title: str = "", extra_terms: list[str] | None = None) ->
     """{"required": [...], "preferred": [...], "keywords": [...], "years": N|None, "languages": [...]}"""
     req: dict[str, int] = {}
     pref: dict[str, int] = {}
-    for kind, ln in _blocks(text):
-        found = vocab.find_skills(ln, extra_terms)
-        if not found or kind == "other":
+    for kind, line in _blocks(text):
+        if kind == "other":
             continue
-        inline_pref = _PREF_INLINE.search(ln)
-        for s in found:
-            if kind == "preferred" or (inline_pref and kind != "required"):
-                pref.setdefault(s, len(pref))
-            elif kind == "required" or _REQ_INLINE.search(ln) or kind == "unknown":
-                req.setdefault(s, len(req))
+        for ln in re.split(r"(?<=[.;!?])\s+", line):  # a "... is a plus" sentence only affects itself
+            found = vocab.find_skills(ln, extra_terms)
+            inline_pref = _PREF_INLINE.search(ln)
+            for s in found:
+                if kind == "preferred" or (inline_pref and kind != "required"):
+                    pref.setdefault(s, len(pref))
+                else:
+                    req.setdefault(s, len(req))
     for s in vocab.find_skills(title, extra_terms):
         req.setdefault(s, -1)
     pref = {k: v for k, v in pref.items() if k not in req}

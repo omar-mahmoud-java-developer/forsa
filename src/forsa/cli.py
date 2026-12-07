@@ -249,6 +249,24 @@ def cmd_agent_prompt(a, root: Path) -> int:
     return 0
 
 
+def cmd_serve(a, root: Path) -> int:
+    """The dashboard + REST API on http://127.0.0.1:8000 (local only by default)."""
+    from . import api  # noqa: PLC0415
+
+    banner.show(force=True)
+    host = a.host or __import__("os").environ.get("FORSA_HOST", "127.0.0.1")
+    port = a.port or int(__import__("os").environ.get("FORSA_PORT", "8000"))
+    if not (root / "config.json").exists() and a.init:
+        from . import onboarding  # noqa: PLC0415
+
+        onboarding.write_setup(root, onboarding.build_config(None, ["demo"] + onboarding.FREE_DEFAULT),
+                               onboarding.example_profile())
+        print("No config yet: wrote example files; finish onboarding in the dashboard.")
+    print(f"Forsa dashboard: http://{'localhost' if host in ('0.0.0.0', '127.0.0.1') else host}:{port}  (Ctrl+C stops)")
+    api.serve(root, host, port)
+    return 0
+
+
 def cmd_stats(a, root: Path) -> int:
     from . import stats  # noqa: PLC0415
 
@@ -554,6 +572,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--company")
     s.add_argument("--location")
     s.add_argument("--save", action="store_true", help="also put it on your tracker as 'saved'")
+    s = sub.add_parser("serve", help="dashboard + REST API at http://127.0.0.1:8000")
+    s.add_argument("--host")
+    s.add_argument("--port", type=int)
+    s.add_argument("--init", action="store_true", help="first start: create example files if none exist")
     sub.add_parser("agent-prompt", help="write AGENT.md: a brief for AI assistants built from YOUR profile")
     s = sub.add_parser("stats", help="your funnel: replies and interviews by source, score and tailored CV")
     s.add_argument("--json", action="store_true")
@@ -608,7 +630,7 @@ def main(argv: list[str] | None = None) -> int:
                "new-provider": cmd_new_provider, "dashboard": cmd_dashboard, "applications": cmd_applications,
                "track": cmd_track, "cv": cmd_cv, "tailor": cmd_tailor, "jobs": cmd_jobs,
                "verify": cmd_verify, "add": cmd_add, "stats": cmd_stats,
-               "agent-prompt": cmd_agent_prompt, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
+               "agent-prompt": cmd_agent_prompt, "serve": cmd_serve, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
     try:
         return handler(args, root)
     except (cfgmod.ConfigError, profmod.ProfileError) as ex:
