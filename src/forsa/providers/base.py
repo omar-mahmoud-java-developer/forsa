@@ -15,6 +15,10 @@ class Provider(ABC):
 
     name: str = ""
     description: str = ""
+    free: bool = True  # False when the source costs money or needs a paid plan
+    needs: tuple[str, ...] = ()  # environment variables (in .env) the source needs
+    homepage: str = ""
+    terms: str = ""  # what the source asks of API users (attribution, rate limits)
 
     @abstractmethod
     def search(self, search_cfg: dict) -> list[Job]:
@@ -34,7 +38,24 @@ class Provider(ABC):
 
     def check(self) -> tuple[str, str]:
         """(status, message) for `doctor`: status is ok / warn / off / error."""
-        return "ok", "built in"
+        import os  # noqa: PLC0415
+
+        missing = [k for k in self.needs if not os.environ.get(k)]
+        if missing:
+            return "error", f"needs {', '.join(missing)} in .env"
+        return "ok", "free, no key needed" if self.free and not self.needs else "key set"
+
+    def quota(self) -> dict | None:
+        """Usage numbers for the dashboard ({"used": .., "limit": .., "unit": ..}); None when not applicable."""
+        return None
+
+
+def info(name: str) -> dict:
+    """Static facts about a registered source (for `doctor`, `init` and the dashboard)."""
+    f = _REGISTRY[name]
+    return {"name": name, "description": getattr(f, "description", ""), "free": getattr(f, "free", True),
+            "needs": list(getattr(f, "needs", ())), "homepage": getattr(f, "homepage", ""),
+            "terms": getattr(f, "terms", "")}
 
 
 _REGISTRY: dict[str, Callable[..., Provider]] = {}

@@ -150,10 +150,9 @@ def run_all(root: Path, linkedin: bool | None = None, probe_linkedin: bool = Tru
     enabled = cfg["sources"]["enabled"] if cfg else []
     if cfg:
         from .providers import base as pbase  # noqa: PLC0415
-        from .providers import demo as _d  # noqa: F401, PLC0415
-        from .providers import linkedin as _l  # noqa: F401, PLC0415
-        from .providers import loader  # noqa: PLC0415
-        from .providers import rss as _r  # noqa: F401, PLC0415
+        from .providers import load_builtins, loader  # noqa: PLC0415
+
+        load_builtins()
 
         problems = loader.load_plugins(root, only=enabled)
         checks.append(Check("plugins", ERROR if problems else OK, "; ".join(problems) or "no plugin problems",

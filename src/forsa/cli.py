@@ -17,13 +17,11 @@ from . import config as cfgmod
 from . import profile as profmod
 from .paths import project_root, resolve
 from .providers import base as provbase
-from .providers import demo as _demo  # noqa: F401  (registers 'demo')
-from .providers import linkedin as _li  # noqa: F401  (registers 'linkedin')
-from .providers import loader
-from .providers import rss as _rss  # noqa: F401  (registers 'rss')
+from .providers import load_builtins, loader
 from .store import Store
 
 EXAMPLES = Path(__file__).parent / "examples"
+load_builtins()
 
 
 def _setup(root: Path):
