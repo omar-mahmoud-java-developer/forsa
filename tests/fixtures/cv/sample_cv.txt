@@ -1,0 +1,35 @@
+JANE EXAMPLE
+Data Engineer | Python · SQL · Airflow
+Lisbon, Portugal | +351 900 000 000 | jane.example@example.com | linkedin.com/in/jane-example-0000
+
+SUMMARY
+Data engineer with 5 years building batch and streaming pipelines in Python and SQL. Reduced warehouse costs by 35% by
+moving nightly jobs to incremental dbt models. Mentors two junior analysts.
+
+SKILLS
+Languages: Python, SQL, Scala
+Data: Airflow, dbt, Spark, Kafka, Snowflake, PostgreSQL
+Cloud: AWS (S3, Glue, Lambda), Docker, Terraform
+
+EXPERIENCE
+Data Engineer | Example Analytics | Lisbon, Portugal | Mar 2022 – Present
+• Built 40+ Airflow DAGs that load 2 TB per day into Snowflake with dbt models and data quality tests.
+• Reduced warehouse costs by 35% by moving nightly jobs to incremental dbt models.
+• Mentor two junior analysts on SQL and Python code reviews.
+Junior Data Engineer | Sample Retail Co | Porto, Portugal | Jan 2020 – Feb 2022
+• Wrote Python ETL jobs on AWS Glue and Lambda for sales and inventory data.
+• Moved reporting from spreadsheets to PostgreSQL views used by 30 store managers.
+• Set up Docker images and Terraform modules for the data platform.
+
+PROJECTS
+Streaming Prices (Kafka, Spark)
+• Side project that reads price events from Kafka and aggregates them with Spark Structured Streaming.
+
+EDUCATION
+BSc Computer Engineering | University of Example | Porto, Portugal | 2019
+
+LANGUAGES
+English (fluent), Portuguese (native), Spanish (B1)
+
+CERTIFICATIONS
+AWS Certified Data Engineer – Associate

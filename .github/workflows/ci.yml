@@ -11,7 +11,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -19,10 +19,61 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
-      - run: ruff check .
-      - run: pytest
+      - name: lint (ruff)
+        run: ruff check .
+      - name: type-check (mypy)
+        run: mypy
+      - name: tests + coverage (core logic >= 70%)
+        run: pytest --cov --cov-report=term --cov-fail-under=70
       - run: forsa eval
       - run: forsa privacy-check
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: npm ci
+        working-directory: web
+      - name: type-check + build the dashboard
+        run: npm run build
+        working-directory: web
+      - name: the committed build (src/forsa/web) must match the sources
+        run: |
+          git diff --exit-code -- src/forsa/web || { echo "Stale build. Rebuild with 'cd web && npm run build' and commit src/forsa/web"; exit 1; }
+      - run: pip install -e .
+      - name: end-to-end tests (Playwright)
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: playwright-traces
+          path: web/test-results
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build the image
+        run: docker build -t forsa:ci .
+      - name: the dashboard answers inside the container
+        run: |
+          docker run -d --name forsa -p 127.0.0.1:8000:8000 forsa:ci
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:8000/ | grep -q '<div id="root">'
+
   secret-scan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -34,6 +85,7 @@ jobs:
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks detect --source . --redact --no-banner
+
   dco:
     timeout-minutes: 10
     if: github.event_name == 'pull_request'

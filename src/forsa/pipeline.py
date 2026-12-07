@@ -15,15 +15,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import dashboard, judge, mailbox, notify, recruiters
+from . import dashboard, judge, liveness, mailbox, notify, recruiters
 from . import llm as llmmod
 from .apply.runner import FormDriver, run_application
 from .config import env
 from .models import Job
+from .normalize import dedupe, fingerprint, finish
 from .notify import safe_name
 from .paths import resolve
 from .profile import Profile
 from .providers.base import Provider
+from .providers.http import SourceError
 from .retry import CircuitOpen, RateLimiter
 from .scoring import score_job
 from .store import Store
@@ -78,16 +80,22 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
 
     # 1) fetch (read-only) ------------------------------------------------------------------
     found: list[Job] = []
+    source_log: list[tuple[str, bool, int, str, str, float]] = []
     for p in providers:
+        t0 = time.monotonic()
         try:
             jobs = p.search(cfg["search"])
             res.steps += getattr(p, "notes", [])
         except CircuitOpen as ex:
             res.steps.append(f"{p.name}: stopped early ({ex})")
+            source_log.append((p.name, False, 0, f"stopped early ({ex})", "", time.monotonic() - t0))
             continue
         except Exception as ex:  # noqa: BLE001 - one failing source must not stop the run
             res.steps += getattr(p, "notes", [])
-            res.steps.append(f"{p.name}: FAILED ({str(ex)[:100]})")
+            msg = str(ex.args[0]) if isinstance(ex, SourceError) else str(ex)
+            fix = ex.fix if isinstance(ex, SourceError) else ""
+            res.steps.append(f"{p.name}: FAILED ({msg[:160]})" + (f" -> {fix}" if fix else ""))
+            source_log.append((p.name, False, 0, msg, fix, time.monotonic() - t0))
             log.warning("source %s failed: %s", p.name, ex)
             continue
         for j in jobs:
@@ -99,11 +107,17 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
                     log.warning("details failed for %s: %s", j.id, ex)
             elif known:
                 _remember(j, known)
+            finish(j)
             if j.work_mode:
                 j.extra["work_mode"] = j.work_mode
             found.append(j)
         res.steps.append(f"{p.name}: {len(jobs)} jobs")
+        source_log.append((p.name, True, len(jobs), "", "", time.monotonic() - t0))
         res.backends += getattr(getattr(p, "channel", None), "used", []) or [p.name]
+    before = len(found)
+    found = dedupe(found)
+    if before != len(found):
+        res.steps.append(f"dedupe: {before - len(found)} duplicate(s) across sources merged")
 
     # 1b) mailbox (read-only, opt-in): application updates + job-alert links ------------------------
     found += _read_mailbox(cfg, store, res, mail_reader)
@@ -112,10 +126,36 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
     _find_recruiters(cfg, store, providers, limiter, res)
 
     # 2) score + persist --------------------------------------------------------------------
+    dup_old = 0
     for j in found:
-        score_job(j, cfg)
-        res.new_jobs += store.upsert_job(j.to_row())
+        fp = fingerprint(j) if j.company else ""
+        if store.get_job(j.id) is None:
+            twin = store.by_fingerprint(fp, j.id)
+            if twin is not None:  # already stored from another source in an earlier run
+                data = json.loads(twin.get("data") or "{}")
+                also = data.setdefault("also_on", [])
+                if {"source": j.source, "url": j.url} not in also:
+                    also.append({"source": j.source, "url": j.url})
+                    store.update_job_data(twin["id"], data)
+                dup_old += 1
+                continue
+        stored = store.get_job(j.id)
+        if stored:  # links found on other sources in earlier runs stay
+            old_also = json.loads(stored.get("data") or "{}").get("also_on", [])
+            also = j.extra.setdefault("also_on", [])
+            also += [a for a in old_also if a not in also]
+            if not also:
+                j.extra.pop("also_on")
+        score_job(j, cfg, profile)
+        warn = liveness.signals({"title": j.title, "description": j.description, "posted_at": j.posted_at})
+        if warn:
+            j.extra["warnings"] = warn
+        row = j.to_row()
+        row["fingerprint"] = fp
+        res.new_jobs += store.upsert_job(row)
         res.scored += 1
+    if dup_old:
+        res.steps.append(f"dedupe: {dup_old} job(s) already known from another source")
 
     # 3) advice + drafts (LLM, no tools; skipped when no provider) --------------------------------
     if llm.enabled:
@@ -141,8 +181,15 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
     res.digest_path = str(notify.write_digest(root, cfg, html_text))
     dashboard.write(root, cfg, store, profile.name)
     res.digest_status = notify.send_digest(cfg, html_text, dry)
-    store.add_run(dry, {"new_jobs": res.new_jobs, "scored": res.scored, "steps": res.steps,
-                        "applications": res.applications, "connects": res.connects, "backends": res.backends})
+    run_id = store.add_run(dry, {"new_jobs": res.new_jobs, "scored": res.scored, "steps": res.steps,
+                                 "applications": res.applications, "connects": res.connects, "backends": res.backends})
+    for name, ok, n, err, fix, secs in source_log:
+        store.add_source_run(run_id, name, ok, n, err, fix, secs)
+    ghost_days = int(cfg["tracker"]["ghosted_after_days"])
+    if ghost_days > 0:
+        n = store.mark_ghosted(ghost_days)
+        if n:
+            res.steps.append(f"tracker: {n} application(s) marked ghosted (no news for {ghost_days} days)")
     return res
 
 
@@ -343,7 +390,8 @@ def _apply(cfg, profile, store, dry, limiter, driver_factory, res) -> None:
         try:
             r = run_application(driver, job, profile, dry)
         except Exception as ex:  # noqa: BLE001
-            r_ok, why, q = False, f"error: {str(ex)[:80]}", ""
+            r_ok: bool | None = False
+            why, q = f"error: {str(ex)[:80]}", ""
         else:
             r_ok, why, q = r.ok, r.reason, r.question
         store.record_attempt(j["id"], "apply", bool(r_ok), dry, why[:120])

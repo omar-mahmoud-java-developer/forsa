@@ -2,6 +2,25 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [SemVer](https://semver.org).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-07 (usability revamp)
+### Added
+- `docker compose up` serves a web dashboard (React, English/Arabic RTL, light/dark) on 127.0.0.1:8000:
+  onboarding, job feed with filters, job detail with score breakdown, tailored CV downloads, kanban tracker,
+  CV versions, sources & runs, profile & settings. FastAPI REST API (`forsa serve`, docs at `/api/docs`).
+- CV import (`forsa init --cv`, `forsa cv import`): PDF/DOCX/TXT/MD -> `master_cv.json` -> proposed profile and search.
+- Free sources: Remotive, Arbeitnow, Remote OK, Himalayas, Jobicy, Hacker News "Who is hiring", Greenhouse, Lever,
+  Ashby; key-based Adzuna and opt-in Apify (credit errors fail soft). Normalised schema and cross-source dedupe.
+- Explainable 0-100 score with six weighted factors and stored reasons.
+- Tailored CV per job (`forsa tailor`): requirements, gap report, DOCX + PDF, diff, drafts, factuality check,
+  ATS read-back, versions.
+- `forsa verify` (still open? + scam/ghost warnings), `forsa add URL|--text`, `forsa stats`, `forsa jobs`,
+  `forsa agent-prompt`; kanban statuses saved/ghosted and manual moves; `radar` command alias.
+- `doctor` checks each source (key, API, quota) and prints the fix; documented `.env.example`.
+- `.claude/agents/radar-scout.md`, `.claude/skills/radar-improve/`; CI with mypy, coverage, Playwright, Docker.
+### Changed
+- Scoring weights now add up to 100 (`scoring.weights`); older `scoring.*` keys still load.
+- Store schema v2 (migrates automatically). The credit banner shows only on `--version`, `init` and `serve`.
 ### Fixed
 - LinkedIn job searches ignored the configured location and returned jobs near the signed-in account. Search now uses
   the public job listing; an unknown place name is reported, and one failed search no longer loses the others.

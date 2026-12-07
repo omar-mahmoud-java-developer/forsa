@@ -57,6 +57,8 @@ DEFAULTS: dict[str, Any] = {
         "years_over_penalty": -20,
         "location_match": 15,
         "remote_bonus": 5,
+        # 0-100 score factors (see scoring.py); the old keys above are kept so older configs still load
+        "weights": {"title": 25, "skills": 35, "seniority": 15, "location": 15, "recency": 5, "language": 5},
         "thresholds": {"best": 70, "stretch": 50, "apply_min": 75},
     },
     # read-only mailbox access (IMAP) for job-alert and application-status emails; off by default
@@ -64,8 +66,11 @@ DEFAULTS: dict[str, Any] = {
                 "senders": ["linkedin.com"], "max_days": 3, "max_messages": 50, "require_auth": True,
                 "folders": ["INBOX"]},
     "schedule": {"times": ["09:00", "17:00"]},
+    # application tracker: applications with no news for N days are marked "ghosted" (0 = never)
+    "tracker": {"ghosted_after_days": 30},
     "language": "en",
     "sources": {"enabled": ["demo"], "linkedin": {"backend_order": ["mcp", "jina"]},
+                # per-source options, e.g. {"greenhouse": {"boards": ["gitlab"]}, "adzuna": {"country": "gb"}}
                 "rss": {"feeds": []}, "plugin_options": {}},
     "llm": {"provider": "none", "model": "", "max_calls_per_run": 10, "judge_per_run": 10},
     "notify": {"mode": "none", "email_to": "", "smtp_host": "smtp.gmail.com", "smtp_port": 465},
@@ -79,9 +84,10 @@ _SCHEMA_TYPES: dict[str, type | tuple[type, ...]] = {
     "safety.max_delay_seconds": (int, float), "search.titles": list, "search.keywords": list,
     "search.excluded_keywords": list, "search.excluded_companies": list, "search.locations": list,
     "search.work_modes": list, "search.posted_within_days": int, "search.max_pages": int,
-    "scoring.skills": dict, "schedule.times": list, "language": str, "sources.enabled": list,
+    "scoring.skills": dict, "scoring.weights": dict, "schedule.times": list, "language": str, "sources.enabled": list,
     "search.recruiters.enabled": bool, "search.recruiters.keywords": list, "search.recruiters.locations": list,
     "search.recruiters.max_per_run": int, "search.recruiters.keep_days": int,
+    "tracker.ghosted_after_days": int,
     "mailbox.enabled": bool, "mailbox.imap_host": str, "mailbox.imap_port": int, "mailbox.senders": list,
     "mailbox.max_days": int, "mailbox.max_messages": int, "mailbox.require_auth": bool, "mailbox.folders": list,
     "llm.provider": str, "llm.judge_per_run": int, "llm.max_calls_per_run": int, "notify.mode": str, "notify.email_to": str,
@@ -141,6 +147,11 @@ def validate(cfg: dict) -> list[str]:
         problems.append(f"notify.mode must be one of {NOTIFY_MODES}")
     if cfg["notify"]["mode"] == "email" and not cfg["notify"]["email_to"]:
         problems.append("notify.email_to is required when notify.mode is 'email'")
+    for k, v in cfg["scoring"]["weights"].items():
+        if k not in ("title", "skills", "seniority", "location", "recency", "language"):
+            problems.append(f"unknown config key: scoring.weights.{k}")
+        elif isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            problems.append(f"scoring.weights.{k} must be a number >= 0")
     t = cfg["scoring"]["thresholds"]
     if not (t.get("stretch", 0) <= t.get("best", 0)):
         problems.append("scoring.thresholds: stretch must be <= best")

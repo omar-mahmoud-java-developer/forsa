@@ -97,7 +97,7 @@ def test_repo_itself_passes_privacy_check():
 
 def test_cli_new_provider_providers_and_privacy(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
-    cli.main(["init", "--yes"])
+    cli.main(["init", "--yes", "--offline"])
     assert cli.main(["new-provider", "board2"]) == 0
     assert cli.main(["providers"]) == 0
     out = capsys.readouterr().out
@@ -105,7 +105,7 @@ def test_cli_new_provider_providers_and_privacy(tmp_path, monkeypatch, capsys):
     pb._REGISTRY.pop("board2", None)
     # the generated config/profile hold only fake example data
     assert cli.main(["privacy-check"]) == 0
-    d = json.loads((tmp_path / "config.json").read_text())
+    d = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
     d["sources"]["enabled"] = ["rss"]
     (tmp_path / "config.json").write_text(json.dumps(d))
     from forsa import doctor

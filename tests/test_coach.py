@@ -19,19 +19,19 @@ def test_coach_cannot_touch_safety_or_other_settings(path):
 
 def test_apply_writes_config_only(root):
     cfgp = root / "config.json"
-    before = json.loads(cfgp.read_text())
+    before = json.loads(cfgp.read_text(encoding="utf-8"))
     msg = coach.apply_suggestion(cfgp, {"id": "s", "path": "scoring.skills", "op": "set_key", "key": "rust", "value": 3})
-    after = json.loads(cfgp.read_text())
+    after = json.loads(cfgp.read_text(encoding="utf-8"))
     assert after["scoring"]["skills"]["rust"] == 3 and "not committed" in msg
     assert after["safety"] == before["safety"]
 
 
 def test_refused_suggestion_leaves_file_untouched(root):
     cfgp = root / "config.json"
-    before = cfgp.read_text()
+    before = cfgp.read_text(encoding="utf-8")
     with pytest.raises(coach.Refused):
         coach.apply_suggestion(cfgp, {"id": "s", "path": "safety.dry_run", "op": "set_key", "key": "x", "value": False})
-    assert cfgp.read_text() == before
+    assert cfgp.read_text(encoding="utf-8") == before
 
 
 def test_suggest_from_store(store, cfg):

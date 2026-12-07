@@ -16,12 +16,12 @@ EX = Path(__file__).resolve().parent.parent / "src" / "forsa" / "examples"
 
 @pytest.fixture
 def cfg():
-    return cfgmod.merge(copy.deepcopy(cfgmod.DEFAULTS), json.loads((EX / "config.example.json").read_text()))
+    return cfgmod.merge(copy.deepcopy(cfgmod.DEFAULTS), json.loads((EX / "config.example.json").read_text(encoding="utf-8")))
 
 
 @pytest.fixture
 def profile():
-    return profmod.parse((EX / "profile.example.md").read_text())
+    return profmod.parse((EX / "profile.example.md").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -33,8 +33,8 @@ def store(tmp_path):
 
 @pytest.fixture
 def root(tmp_path, cfg):
-    (tmp_path / "config.json").write_text((EX / "config.example.json").read_text())
-    (tmp_path / "profile.md").write_text((EX / "profile.example.md").read_text())
+    (tmp_path / "config.json").write_text((EX / "config.example.json").read_text(encoding="utf-8"))
+    (tmp_path / "profile.md").write_text((EX / "profile.example.md").read_text(encoding="utf-8"))
     return tmp_path
 
 

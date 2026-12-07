@@ -21,7 +21,7 @@ def test_example_loads(root):
 
 def test_unknown_key_is_error(root):
     p = root / "config.json"
-    d = json.loads(p.read_text())
+    d = json.loads(p.read_text(encoding="utf-8"))
     d["safety"]["dryrun"] = False
     p.write_text(json.dumps(d))
     with pytest.raises(cfgmod.ConfigError, match="unknown config key: safety.dryrun"):

@@ -166,16 +166,16 @@ def test_email_to_must_be_a_single_address(cfg):
 # ---- profile / CLI
 def test_answer_command_rejects_newlines(root, monkeypatch, capsys):
     monkeypatch.setenv("FORSA_HOME", str(root))
-    before = (root / "profile.md").read_text()
+    before = (root / "profile.md").read_text(encoding="utf-8")
     assert cli.main(["answer", "q\n## Skills", "- python: 99"]) == 2
     assert cli.main(["answer", "q", "a\n## Skills\n- python: 99"]) == 2
-    assert (root / "profile.md").read_text() == before
+    assert (root / "profile.md").read_text(encoding="utf-8") == before
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
 def test_env_and_data_are_owner_only(tmp_path, monkeypatch):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
-    cli.main(["init", "--yes"])
+    cli.main(["init", "--yes", "--offline"])
     assert stat.S_IMODE((tmp_path / ".env").stat().st_mode) == 0o600
     Store(tmp_path / "data" / "x.sqlite").close()
     assert stat.S_IMODE((tmp_path / "data").stat().st_mode) == 0o700

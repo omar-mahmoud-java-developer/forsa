@@ -6,24 +6,24 @@ job-radar-report/
 .env
 .env.*
 !.env.example
-data/
-state/
-logs/
-output/
-sessions/
+/data/
+/state/
+/logs/
+/output/
+/sessions/
 *.sqlite
 *.sqlite3
 *.db
 cookies*.json
-browser-profile/
-profile/
-profile.md
-config.json
+/browser-profile/
+/profile/
+/profile.md
+/config.json
 *.pdf
 *.docx
-cv/
-resume/
-drafts/
+/cv/
+/resume/
+/drafts/
 # python / tooling
 .venv/
 __pycache__/
@@ -37,3 +37,6 @@ build/
 # your own customisations (may contain personal text); use `git add -f` to share on purpose
 plugins/
 templates/
+# personal files Forsa writes in a data folder
+master_cv.json
+AGENT.md

@@ -38,11 +38,11 @@ def test_only_placeholder_emails():
 def test_examples_in_sync_with_packaged_copies():
     pkg = ROOT / "src" / "forsa" / "examples"
     for name in ("config.example.json", "profile.example.md", ".env.example"):
-        assert (ROOT / name).read_text() == (pkg / name).read_text(), name
+        assert (ROOT / name).read_text(encoding="utf-8") == (pkg / name).read_text(encoding="utf-8"), name
 
 
 def test_gitignore_covers_secrets():
-    gi = (ROOT / ".gitignore").read_text()
+    gi = (ROOT / ".gitignore").read_text(encoding="utf-8")
     for needed in (".env", "data/", "sessions/", "logs/", "output/", "*report*.html", "job-radar-report/", "cookies"):
         assert needed in gi
 
@@ -54,3 +54,16 @@ def test_every_source_file_has_spdx_header():
         if "SPDX-License-Identifier:" not in head:
             missing.append(str(p.relative_to(ROOT)))
     assert missing == []
+
+
+def test_no_source_file_is_git_ignored():
+    """Regression: a broad .gitignore pattern (cv/) once hid the src/forsa/cv package from git and the wheel."""
+    import subprocess
+
+    root = Path(__file__).resolve().parent.parent
+    if not (root / ".git").exists():
+        return
+    files = [str(p.relative_to(root)) for p in (root / "src").rglob("*.py")] + \
+            [str(p.relative_to(root)) for p in (root / "tests" / "fixtures").rglob("*") if p.is_file()]
+    out = subprocess.run(["git", "-C", str(root), "check-ignore", *files], capture_output=True, text=True)
+    assert out.stdout.strip() == "", f"ignored by .gitignore: {out.stdout}"

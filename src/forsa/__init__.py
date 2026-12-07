@@ -2,4 +2,4 @@
 # Copyright (c) 2026 Omar Qenawy
 """Forsa: one integrated, safe-by-default job-search agent."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

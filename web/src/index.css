@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Forsa visual direction: "radar on paper". Warm paper and ink in light mode, deep night sea in dark mode,
+   one teal accent for action and one amber "signal" for scores. All pairs meet WCAG AA (4.5:1 for text). */
+:root {
+  --bg: 40 33% 97%;
+  --panel: 0 0% 100%;
+  --ink: 220 25% 12%;
+  --muted: 220 10% 38%;
+  --line: 35 18% 86%;
+  --accent: 174 78% 26%;
+  --accent-fg: 0 0% 100%;
+  --accent-soft: 170 45% 92%;
+  --signal: 32 95% 36%;
+  --good: 145 63% 28%;
+  --warn: 32 95% 34%;
+  --bad: 0 70% 42%;
+}
+.dark {
+  --bg: 215 35% 8%;
+  --panel: 215 30% 12%;
+  --ink: 210 25% 92%;
+  --muted: 213 14% 68%;
+  --line: 214 22% 22%;
+  --accent: 172 60% 52%;
+  --accent-fg: 215 35% 8%;
+  --accent-soft: 174 40% 16%;
+  --signal: 38 92% 62%;
+  --good: 142 60% 58%;
+  --warn: 38 92% 62%;
+  --bad: 0 85% 70%;
+}
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-ink font-sans antialiased; }
+:focus-visible { outline: 2px solid hsl(var(--accent)); outline-offset: 2px; border-radius: 6px; }
+.radar-bg {
+  background-image: radial-gradient(circle at 0% 0%, hsl(var(--accent-soft)) 0, transparent 40%),
+    repeating-radial-gradient(circle at 100% 0%, transparent 0 46px, hsl(var(--line) / 0.55) 46px 47px);
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

@@ -23,5 +23,10 @@ def text() -> str:
     return "\n".join(lines)
 
 
-def show(file=None) -> None:
+def show(file=None, force: bool = False) -> None:
+    """The credit banner: on --version, init and serve only (never in logs or piped output). FORSA_NO_BANNER=1 hides it."""
+    import os  # noqa: PLC0415
+
+    if not force or os.environ.get("FORSA_NO_BANNER"):
+        return
     print(text(), file=file or sys.stderr)

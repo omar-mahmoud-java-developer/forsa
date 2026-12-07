@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forsa"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted job-search agent: finds jobs, scores them against your profile, drafts applications and keeps you in control. Dry-run by default."
 readme = "README.md"
 license = { text = "MIT" }
@@ -19,7 +19,17 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Operating System :: OS Independent",
 ]
-dependencies = ["defusedxml==0.7.1"]
+dependencies = [
+  "defusedxml==0.7.1",
+  # CV import and tailored CV export
+  "pypdf==7.3.0",
+  "python-docx==1.2.0",
+  "reportlab==5.1.3",
+  # dashboard API (forsa serve)
+  "fastapi==0.165.2",
+  "uvicorn==0.54.0",
+  "python-multipart==0.0.34",
+]
 
 [project.optional-dependencies]
 # LinkedIn backend: the MCP client and the pinned LinkedIn MCP server (Apache-2.0).
@@ -29,7 +39,7 @@ linkedin = [
 ]
 llm = ["anthropic==2.10.0"]
 apply = ["patchright==1.64.4"]
-dev = ["pytest==9.2.0", "pytest-timeout==2.4.0", "ruff==0.17.5"]
+dev = ["pytest==9.2.0", "pytest-timeout==2.4.0", "pytest-cov==7.1.0", "ruff==0.17.5", "mypy==2.4.1", "httpx==0.29.0"]
 
 [project.urls]
 Author = "https://www.linkedin.com/in/omar-qenawy12/"
@@ -39,6 +49,7 @@ Changelog = "https://github.com/omar-mahmoud-java-developer/forsa/blob/main/CHAN
 
 [project.scripts]
 forsa = "forsa.cli:main"
+radar = "forsa.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/forsa"]
@@ -64,3 +75,22 @@ ignore = ["E741"]
 "src/forsa/reach/base.py" = ["E501", "UP", "I"]
 "src/forsa/reach/probe.py" = ["E501", "UP", "I"]
 "src/forsa/reach/process.py" = ["E501", "UP", "I"]
+"tests/*" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+files = ["src/forsa"]
+
+# Older I/O-heavy modules (browser automation, IMAP, MCP transport) are checked by tests, not by mypy yet.
+[[tool.mypy.overrides]]
+module = ["forsa.reach.*", "forsa.apply.*", "forsa.mailbox", "forsa.privacy"]
+ignore_errors = true
+
+[tool.coverage.run]
+source = ["forsa"]
+omit = ["*/forsa/reach/*", "*/forsa/apply/browser.py", "*/forsa/__main__.py"]

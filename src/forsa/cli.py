@@ -17,13 +17,11 @@ from . import config as cfgmod
 from . import profile as profmod
 from .paths import project_root, resolve
 from .providers import base as provbase
-from .providers import demo as _demo  # noqa: F401  (registers 'demo')
-from .providers import linkedin as _li  # noqa: F401  (registers 'linkedin')
-from .providers import loader
-from .providers import rss as _rss  # noqa: F401  (registers 'rss')
+from .providers import load_builtins, loader
 from .store import Store
 
 EXAMPLES = Path(__file__).parent / "examples"
+load_builtins()
 
 
 def _setup(root: Path):
@@ -44,53 +42,250 @@ def _providers(root: Path, cfg: dict):
 # ---------------------------------------------------------------- commands
 
 def cmd_init(a, root: Path) -> int:
-    ask = (lambda q, d="": d) if a.yes else (lambda q, d="": (input(f"{q} [{d}]: ").strip() or d))
-    cfg_path, prof_path = root / "config.json", root / "profile.md"
-    if (cfg_path.exists() or prof_path.exists()) and not a.force:
+    """Set up a folder: from your CV when you have one, otherwise with example values. Asks only the essentials."""
+    from . import onboarding  # noqa: PLC0415
+    from .cv.reader import CVReadError  # noqa: PLC0415
+
+    interactive = not a.yes and sys.stdin.isatty()
+    ask = (lambda q, d="": (input(f"{q} [{d}]: ").strip() or d)) if interactive else (lambda q, d="": d)
+
+    def yes(q: str, d: bool = True) -> bool:
+        return ask(q + (" (Y/n)" if d else " (y/N)"), "y" if d else "n").lower().startswith("y")
+    if onboarding.has_any_setup(root) and not a.force:
         print("config.json / profile.md already exist (use --force to overwrite).")
         return 1
-    cfg = json.loads((EXAMPLES / "config.example.json").read_text(encoding="utf-8"))
-    prof_text = (EXAMPLES / "profile.example.md").read_text(encoding="utf-8")
-    if not a.yes:
-        print("Answer a few questions. Press Enter to keep the example value.\n")
-        titles = ask("Target job titles (comma separated)", ", ".join(cfg["search"]["titles"]))
-        cfg["search"]["titles"] = [t.strip() for t in titles.split(",") if t.strip()]
-        skills = ask("Key skills/keywords (comma separated)", ", ".join(cfg["search"]["keywords"]))
-        cfg["search"]["keywords"] = [t.strip() for t in skills.split(",") if t.strip()]
-        locs = ask("Locations (comma separated)", ", ".join(x["name"] for x in cfg["search"]["locations"]))
-        cfg["search"]["locations"] = [{"name": t.strip()} for t in locs.split(",") if t.strip()]
-        modes = ask("Work modes (remote,hybrid,onsite)", ",".join(cfg["search"]["work_modes"]))
-        cfg["search"]["work_modes"] = [t.strip() for t in modes.split(",") if t.strip()]
-        cfg["search"]["seniority"]["max_years"] = int(ask("Max years of experience jobs may ask for", "6") or 6)
-        cfg["llm"]["provider"] = ask("LLM provider (none/anthropic/claude-cli)", "none")
-        if ask("Email yourself a digest? (y/n)", "n").lower().startswith("y"):
-            cfg["notify"].update(mode="email", email_to=ask("Your email address"))
-        if ask("Read job-alert / application emails (read-only, tracks your applications)? (y/n)", "n").lower().startswith("y"):
-            cfg["mailbox"]["enabled"] = True
-        if ask("Search LinkedIn for recruiters (read-only, stored locally)? (y/n)", "n").lower().startswith("y"):
-            cfg["search"]["recruiters"]["enabled"] = True
-        if ask("Use LinkedIn as a source? (y/n)", "n").lower().startswith("y"):
-            cfg["sources"]["enabled"] = ["linkedin"]
-        name = ask("Your full name", "Jane Doe")
-        prof_text = prof_text.replace("Jane Doe", name)
-        prof_text = prof_text.replace("jane.doe@example.com", ask("Your email", "jane.doe@example.com"))
-    cfg["safety"].update(dry_run=True, auto_apply=False, auto_connect=False, send_emails=False)  # always safe
-    cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    prof_path.write_text(prof_text, encoding="utf-8")
-    env_p = root / ".env"
-    if not env_p.exists():
-        shutil.copy(EXAMPLES / ".env.example", env_p)
+    banner.show(force=True)
+    cv_path = a.cv or (ask("Path to your CV (PDF, DOCX or TXT); Enter to skip", "") if interactive else "")
+    suggestion = None
+    if cv_path:
         try:
-            env_p.chmod(0o600)  # secrets: owner only (no effect on Windows)
-        except OSError:
-            pass
-    print(f"Wrote {cfg_path.name}, {prof_path.name}, .env (all git-ignored). Safety: dry_run=true, auto_apply=false.")
-    if "linkedin" in cfg["sources"]["enabled"] and not a.yes:
-        if ask("Start the LinkedIn sign-in now? (y/n)", "n").lower().startswith("y"):
-            cmd_login(argparse.Namespace(status=False), root)
+            suggestion = onboarding.import_cv(root, Path(cv_path).expanduser().read_bytes(), Path(cv_path).name)
+        except (OSError, CVReadError) as ex:
+            print(f"Could not use the CV: {ex}\nContinuing with example values; run `forsa cv import FILE` later.")
+    if suggestion:
+        p, c = suggestion["profile"], suggestion["config"]["search"]
+        print(f"\nFrom your CV: {p['name'] or '(no name found)'}, {p['years_experience'] or '?'} years, "
+              f"{len(suggestion['skills'])} skills, based in {p['location'] or '(not found)'}")
+        for n in suggestion["notes"]:
+            print(f"  note: {n}")
+        c["titles"] = _list(ask("Job titles to search for", ", ".join(c["titles"])))
+        c["locations"] = [{"name": x} for x in _list(ask("Places (city or country, and/or Remote)",
+                                                          ", ".join(x["name"] for x in c["locations"])))]
+        c["work_modes"] = _list(ask("Work modes (remote, hybrid, onsite)", ", ".join(c["work_modes"])))
+        profile_text = onboarding.builder.profile_md(suggestion)
+    else:
+        profile_text = onboarding.example_profile()
+        if interactive:
+            print("No CV: using example values (a fake candidate). Edit profile.md and config.json afterwards.")
+    sources = ["demo"] if a.offline else list(onboarding.FREE_DEFAULT)
+    if interactive and not a.offline:
+        print("\nJob sources. Free ones need no account:")
+        sources = []
+        for name in provbase.known():
+            info = provbase.info(name)
+            if name in ("demo", "rss", "linkedin"):
+                continue
+            cost = "free, no key" if info["free"] and not info["needs"] else (
+                f"free key: {', '.join(info['needs'])}" if info["free"] else f"paid/credit: {', '.join(info['needs'])}")
+            if name in ("greenhouse", "lever", "ashby"):
+                cost += "; you list the companies in config.json"
+            if yes(f"  {name:10} {info['description']} [{cost}]", name in onboarding.FREE_DEFAULT):
+                sources.append(name)
+        if yes("  linkedin   LinkedIn public job listing (no sign-in for search; ToS risk, rate limited)", False):
+            sources.append("linkedin")
+        sources = sources or ["demo"]
+    cfg = onboarding.build_config(suggestion, sources)
+    if interactive:
+        cfg["llm"]["provider"] = ask("AI writing help (none / claude-cli / anthropic)", "none")
+    written = onboarding.write_setup(root, cfg, profile_text)
+    try:
+        from . import agentprompt  # noqa: PLC0415
+
+        agentprompt.write(root, cfgmod.load(root / "config.json"), profmod.load(root / "profile.md"),
+                          onboarding.load_master(root))
+        written.append("AGENT.md")
+    except (cfgmod.ConfigError, profmod.ProfileError):
+        pass
+    print(f"\nWrote {', '.join(written)}" + (" and master_cv.json" if suggestion else "") +
+          ". Safety: dry_run=true, nothing is ever sent or applied unless you change config.json yourself.")
+    print(f"Sources: {', '.join(cfg['sources']['enabled'])}")
+    if "linkedin" in cfg["sources"]["enabled"] and interactive and yes("Start the LinkedIn sign-in now?", False):
+        cmd_login(argparse.Namespace(status=False), root)
     print()
-    checks = doctor.run_all(root)
+    checks = doctor.run_all(root, probe_linkedin=False)
     print(doctor.format_report(checks))
+    print("\nNext: `forsa run` then `forsa serve` (dashboard at http://127.0.0.1:8000).")
+    return 0
+
+
+def _list(text: str) -> list[str]:
+    return [t.strip() for t in text.split(",") if t.strip()]
+
+
+def cmd_cv(a, root: Path) -> int:
+    """forsa cv import FILE [--apply] | forsa cv show"""
+    from . import onboarding  # noqa: PLC0415
+    from .cv.reader import CVReadError  # noqa: PLC0415
+
+    if a.action == "show":
+        cv = onboarding.load_master(root)
+        if not cv:
+            print("No master CV yet: forsa cv import YOUR_CV.pdf")
+            return 1
+        print(json.dumps({k: v for k, v in cv.items() if k != "raw_text"}, indent=2, ensure_ascii=False))
+        return 0
+    if not a.file:
+        print("usage: forsa cv import FILE")
+        return 2
+    try:
+        s = onboarding.import_cv(root, Path(a.file).expanduser().read_bytes(), Path(a.file).name)
+    except (OSError, CVReadError) as ex:
+        print(f"error: {ex}")
+        return 2
+    print(f"wrote master_cv.json: {s['profile']['name']}, {s['profile']['years_experience'] or '?'} years, "
+          f"{len(s['skills'])} skills; titles: {', '.join(s['config']['search']['titles'])}")
+    for n in s["notes"]:
+        print(f"  note: {n}")
+    if a.apply:
+        import copy as _copy  # noqa: PLC0415
+
+        cfg = json.loads((root / "config.json").read_text(encoding="utf-8")) if (root / "config.json").exists() \
+            else onboarding.example_config()
+        before = _copy.deepcopy(cfg)
+        onboarding.builder.apply_config(cfg, s["config"])
+        (root / "config.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        if (root / "profile.md").exists():
+            (root / "profile.md.bak").write_text((root / "profile.md").read_text(encoding="utf-8"), encoding="utf-8")
+        (root / "profile.md").write_text(onboarding.builder.profile_md(s), encoding="utf-8")
+        print("updated config.json (search + scoring.skills) and profile.md (old copy: profile.md.bak)"
+              + ("" if before != cfg else "; nothing changed in config.json"))
+    else:
+        print("config.json and profile.md were NOT changed (add --apply to update them from this CV).")
+    return 0
+
+
+def cmd_tailor(a, root: Path) -> int:
+    from . import llm as llmmod  # noqa: PLC0415
+    from .tailor import FactualityError, TailorError, tailor_job  # noqa: PLC0415
+
+    cfg, _prof, store = _setup(root)
+    llm = llmmod.LLM(cfg["llm"]["provider"], cfg["llm"]["model"], cfg["llm"]["max_calls_per_run"]) if a.rephrase else None
+    ids = a.job_ids or [j["id"] for j in store.jobs(tier="best")[: a.top]]
+    if not ids:
+        print("No job ids given and no 'best' jobs yet. Run `forsa run` first, or `forsa jobs` to list ids.")
+        return 1
+    rc = 0
+    for jid in ids:
+        try:
+            r = tailor_job(root, cfg, store, jid, llm=llm, rephrase=a.rephrase, cover_letter=not a.no_letter)
+        except FactualityError as ex:
+            print(f"{jid}: FAILED the factuality check, nothing saved:")
+            for p in ex.problems[:10]:
+                print(f"  - [{p['where']}] {p['text'][:90]}  -> {p['why']}")
+            rc = 3
+            continue
+        except TailorError as ex:
+            print(f"{jid}: {ex}")
+            rc = rc or 1
+            continue
+        m, ats = r["match"], r["ats"]
+        print(f"{jid}: v{r['version']} match {m['match']}/100 (required {m['required_covered']}/{m['required_total']})"
+              f", factuality pass, ATS {'ok' if ats['ok'] else 'WARN ' + str(ats['checks'])}")
+        print(f"  {r['files']['pdf']}\n  {r['files']['docx']}\n  report: {r['files']['report']}")
+        if m["gaps"]:
+            print(f"  gaps (not added to your CV): {', '.join(m['gaps'][:8])}")
+    return rc
+
+
+def cmd_verify(a, root: Path) -> int:
+    """Check that postings are still open (reads each public job page once) and show ghost/scam warnings."""
+    from . import liveness  # noqa: PLC0415
+
+    _cfg, _prof, store = _setup(root)
+    rows = [store.get_job(i) for i in a.job_ids] if a.job_ids else store.jobs(tier="best")[: a.top]
+    for j in rows:
+        if j is None:
+            continue
+        state, why = liveness.check(j["url"])
+        store.set_live(j["id"], state)
+        warn = liveness.signals(j)
+        print(f"{state:7} {j['id']:28} {j['title'][:40]:40} {why}" + (f" | warnings: {'; '.join(warn)}" if warn else ""))
+    return 0
+
+
+def cmd_add(a, root: Path) -> int:
+    """Add a job you found yourself: forsa add URL, or forsa add --text FILE --title T --company C."""
+    from . import addjob  # noqa: PLC0415
+    from .scoring import score_job  # noqa: PLC0415
+
+    cfg, prof, store = _setup(root)
+    try:
+        if a.text:
+            text = sys.stdin.read() if a.text == "-" else Path(a.text).read_text(encoding="utf-8")
+            job = addjob.from_text(text, a.title or "", a.company or "", a.location or "", a.url or "")
+        elif a.url:
+            job = addjob.from_url(a.url)
+        else:
+            print("usage: forsa add URL   or   forsa add --text FILE --title TITLE [--company C]")
+            return 2
+    except (OSError, ValueError) as ex:
+        print(f"error: {ex}")
+        return 2
+    from .normalize import fingerprint  # noqa: PLC0415
+
+    score_job(job, cfg, prof)
+    store.upsert_job({**job.to_row(), "fingerprint": fingerprint(job) if job.company else ""})
+    key = store.save_job(job.id) if a.save else ""
+    print(f"added {job.id}: {job.title} | {job.company or '?'} | score {job.score} ({job.tier})"
+          + (" | saved to your tracker" if key else ""))
+    print(f"next: forsa tailor {job.id}")
+    return 0
+
+
+def cmd_agent_prompt(a, root: Path) -> int:
+    from . import agentprompt, onboarding  # noqa: PLC0415
+
+    cfg, prof, _store = _setup(root)
+    path = agentprompt.write(root, cfg, prof, onboarding.load_master(root))
+    print(f"wrote {path.name}: point your AI assistant at it (e.g. 'read AGENT.md first'). It is git-ignored.")
+    return 0
+
+
+def cmd_serve(a, root: Path) -> int:
+    """The dashboard + REST API on http://127.0.0.1:8000 (local only by default)."""
+    from . import api  # noqa: PLC0415
+
+    banner.show(force=True)
+    host = a.host or __import__("os").environ.get("FORSA_HOST", "127.0.0.1")
+    port = a.port or int(__import__("os").environ.get("FORSA_PORT", "8000"))
+    if not (root / "config.json").exists() and a.init:
+        from . import onboarding  # noqa: PLC0415
+
+        onboarding.write_setup(root, onboarding.build_config(None, ["demo"] + onboarding.FREE_DEFAULT),
+                               onboarding.example_profile())
+        print("No config yet: wrote example files; finish onboarding in the dashboard.")
+    print(f"Forsa dashboard: http://{'localhost' if host in ('0.0.0.0', '127.0.0.1') else host}:{port}  (Ctrl+C stops)")
+    api.serve(root, host, port)
+    return 0
+
+
+def cmd_stats(a, root: Path) -> int:
+    from . import stats  # noqa: PLC0415
+
+    _cfg, _prof, store = _setup(root)
+    s = stats.compute(store)
+    print(json.dumps(s, indent=2) if a.json else stats.format_text(s))
+    return 0
+
+
+def cmd_jobs(a, root: Path) -> int:
+    _cfg, _prof, store = _setup(root)
+    rows = store.jobs(min_score=a.min_score)[: a.limit]
+    if not rows:
+        print("No jobs yet: run `forsa run`.")
+    for j in rows:
+        print(f"{j['score']:3} {j['tier']:7} {j['id']:28} {j['title'][:44]:44} | {(j['company'] or '')[:24]:24} | "
+              f"{(j['location'] or '')[:22]} [{j['source']}]")
     return 0
 
 
@@ -161,12 +356,12 @@ def cmd_coach(a, root: Path) -> int:
     cfg, _prof, store = _setup(root)
     path = resolve(root, cfg["paths"]["data_dir"]) / "suggestions.json"
     if a.apply:
-        items = {s["id"]: s for s in coach.load(path)}
-        if a.apply not in items:
+        by_id = {s["id"]: s for s in coach.load(path)}
+        if a.apply not in by_id:
             print(f"no suggestion '{a.apply}'")
             return 1
         try:
-            print(coach.apply_suggestion(root / "config.json", items[a.apply]))
+            print(coach.apply_suggestion(root / "config.json", by_id[a.apply]))
         except coach.Refused as ex:
             print(f"refused: {ex}")
             return 1
@@ -349,15 +544,46 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="forsa", description="Safe-by-default job-search agent.")
     class _Version(argparse.Action):
         def __call__(self, parser, namespace, values, option_string=None):
-            banner.show()
+            banner.show(force=True)
             print(f"forsa {__version__}")
             parser.exit()
 
     ap.add_argument("--version", action=_Version, nargs=0, help="show the version")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("init", help="create config.json, profile.md and .env, then run doctor")
-    s.add_argument("--yes", action="store_true", help="no questions: use the example values")
+    s = sub.add_parser("init", help="set up this folder (from your CV if you have one), then run doctor")
+    s.add_argument("--cv", help="your CV (PDF, DOCX, TXT or MD): builds master_cv.json, profile.md and the search")
+    s.add_argument("--yes", action="store_true", help="no questions: accept the proposed (or example) values")
+    s.add_argument("--offline", action="store_true", help="only the offline demo source (no network)")
     s.add_argument("--force", action="store_true")
+    s = sub.add_parser("cv", help="import your CV into master_cv.json (import FILE [--apply]) or show it")
+    s.add_argument("action", choices=["import", "show"])
+    s.add_argument("file", nargs="?")
+    s.add_argument("--apply", action="store_true", help="also update config.json and profile.md from the CV")
+    s = sub.add_parser("tailor", help="tailored CV (DOCX + PDF), match report, diff and drafts for job(s)")
+    s.add_argument("job_ids", nargs="*", help="job ids (see `forsa jobs`); none = the top 'best' jobs")
+    s.add_argument("--top", type=int, default=3)
+    s.add_argument("--rephrase", action="store_true", help="let the configured LLM reword bullets (each is checked)")
+    s.add_argument("--no-letter", action="store_true", help="skip the cover letter and outreach drafts")
+    s = sub.add_parser("verify", help="check that jobs are still open; flag ghost/scam signals")
+    s.add_argument("job_ids", nargs="*")
+    s.add_argument("--top", type=int, default=10)
+    s = sub.add_parser("add", help="add a job by URL (or --text FILE) and score it")
+    s.add_argument("url", nargs="?")
+    s.add_argument("--text", help="file with the job ad text ('-' = stdin)")
+    s.add_argument("--title")
+    s.add_argument("--company")
+    s.add_argument("--location")
+    s.add_argument("--save", action="store_true", help="also put it on your tracker as 'saved'")
+    s = sub.add_parser("serve", help="dashboard + REST API at http://127.0.0.1:8000")
+    s.add_argument("--host")
+    s.add_argument("--port", type=int)
+    s.add_argument("--init", action="store_true", help="first start: create example files if none exist")
+    sub.add_parser("agent-prompt", help="write AGENT.md: a brief for AI assistants built from YOUR profile")
+    s = sub.add_parser("stats", help="your funnel: replies and interviews by source, score and tailored CV")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("jobs", help="list stored jobs with ids and scores")
+    s.add_argument("--min-score", type=int, default=0)
+    s.add_argument("--limit", type=int, default=30)
     s = sub.add_parser("doctor", help="check dependencies, config, profile, session, email")
     s.add_argument("--no-probe", action="store_true", help="do not start the LinkedIn server")
     s = sub.add_parser("run", help="run the pipeline once")
@@ -381,7 +607,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("track", help="add/update an application by hand")
     s.add_argument("company")
     s.add_argument("title")
-    s.add_argument("--status", default="applied", choices=["applied", "viewed", "interview", "offer", "rejected"])
+    s.add_argument("--status", default="applied",
+                   choices=["saved", "applied", "viewed", "interview", "offer", "rejected", "ghosted"])
     s = sub.add_parser("people", help="list or delete discovered recruiters")
     s.add_argument("action", choices=["list", "purge"], nargs="?", default="list")
     s.add_argument("--all", action="store_true", help="with purge: delete every stored contact")
@@ -398,13 +625,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    banner.show()
     root = project_root()
     handler = {"init": cmd_init, "doctor": cmd_doctor, "run": cmd_run, "digest": cmd_digest, "coach": cmd_coach,
                "eval": cmd_eval, "status": cmd_status, "answer": cmd_answer, "login": cmd_login,
                "reset-session": cmd_reset_session, "schedule": cmd_schedule, "providers": cmd_providers,
                "new-provider": cmd_new_provider, "dashboard": cmd_dashboard, "applications": cmd_applications,
-               "track": cmd_track, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
+               "track": cmd_track, "cv": cmd_cv, "tailor": cmd_tailor, "jobs": cmd_jobs,
+               "verify": cmd_verify, "add": cmd_add, "stats": cmd_stats,
+               "agent-prompt": cmd_agent_prompt, "serve": cmd_serve, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
     try:
         return handler(args, root)
     except (cfgmod.ConfigError, profmod.ProfileError) as ex:
