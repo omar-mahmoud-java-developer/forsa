@@ -77,7 +77,8 @@ def template_email(master: dict, post: dict, match: dict, cfg: dict) -> str:
     if opening:
         body.append(_strip_never(opening, cfg["posts"]["never_mention"]))
     if proof:
-        body += ["", "Two things from my CV that match what you asked for:"]
+        lead = "Two things" if len(proof) == 2 else "One thing"
+        body += ["", f"{lead} from my CV that match{'es' if len(proof) == 1 else ''} what you asked for:"]
         body += [f"- {_strip_never(p, cfg['posts']['never_mention'])}" for p in proof]
     body += ["", "My CV is attached. Happy to talk whenever suits you.", "", c.get("name", ""), c.get("email", "")]
     if c.get("phone"):

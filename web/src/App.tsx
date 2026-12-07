@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Briefcase, FileText, KanbanSquare, Languages, Moon, Radar, Settings, ShieldCheck, Sun, Waves } from "lucide-react";
+import { Briefcase, FileText, KanbanSquare, Languages, Megaphone, Moon, Radar, Settings, ShieldCheck, Sun, Users, Waves } from "lucide-react";
 import { api, type Health } from "./lib/api";
 import { useT, type Key } from "./lib/i18n";
 import { useRoute } from "./lib/router";
@@ -11,10 +11,14 @@ import Tracker from "./pages/Tracker";
 import CvVersions from "./pages/CvVersions";
 import Sources from "./pages/Sources";
 import SettingsPage from "./pages/Settings";
+import Posts from "./pages/Posts";
+import People from "./pages/People";
 
 const NAV: { id: string; label: Key; icon: typeof Briefcase }[] = [
   { id: "jobs", label: "nav_jobs", icon: Briefcase },
   { id: "tracker", label: "nav_tracker", icon: KanbanSquare },
+  { id: "posts", label: "nav_posts", icon: Megaphone },
+  { id: "people", label: "nav_people", icon: Users },
   { id: "cvs", label: "nav_cvs", icon: FileText },
   { id: "sources", label: "nav_sources", icon: Waves },
   { id: "settings", label: "nav_settings", icon: Settings },
@@ -88,6 +92,8 @@ export default function App() {
           {page === "jobs" && <Jobs selected={route[1]} onSelect={(id) => go(id ? `jobs/${encodeURIComponent(id)}` : "jobs")} runKey={health.run.finished ?? ""} onRun={startRun} running={running} />}
           {page === "tracker" && <Tracker />}
           {page === "cvs" && <CvVersions />}
+          {page === "posts" && <Posts />}
+          {page === "people" && <People />}
           {page === "sources" && <Sources runKey={health.run.finished ?? ""} />}
           {page === "settings" && <SettingsPage />}
         </main>

@@ -76,6 +76,28 @@ test.describe.serial("new user: onboarding -> jobs -> tailor -> tracker", () => 
     await shot(page, "08-settings");
   });
 
+  test("hiring post: paste, draft email with CV, sending stays off", async ({ page }) => {
+    await page.goto("/#/posts");
+    await page.locator("#post-text").fill("We're hiring a Data Engineer to build Python, Airflow and dbt pipelines on Snowflake. 3+ years. Send your CV to talent@example.com");
+    await page.locator("#post-author").fill("Ana Example");
+    await page.getByTestId("post-add").click();
+    const card = page.getByTestId("post-card").first();
+    await card.getByTestId("post-draft").click();
+    await expect(card.getByTestId("post-email")).toHaveValue(/Jane Example/, { timeout: 30_000 });
+    await expect(card.getByTestId("post-send")).toBeDisabled();
+    await expect(page.getByRole("note")).toContainText("Sending is off");
+    await shot(page, "11-hiring-posts");
+    await page.goto("/#/people");
+    await expect(page.getByTestId("people")).toContainText("Ana Example");
+    await shot(page, "12-people");
+  });
+
+  test("tracker: interview prep pack", async ({ page }) => {
+    await page.goto("/#/tracker");
+    await page.getByRole("button", { name: "Prep pack" }).first().click();
+    await expect(page.getByTestId("prep")).toContainText("Questions to ask");
+  });
+
   test("Arabic RTL and dark mode", async ({ page }) => {
     await page.goto("/#/jobs/demo-5");
     await page.getByRole("button", { name: "Language" }).click();

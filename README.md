@@ -45,6 +45,9 @@ forsa serve                               # dashboard at http://127.0.0.1:8000
 | **Tailored CV per job** | Required vs nice-to-have requirements, a gap report with proof lines from your CV, then a tailored CV: your best bullets and the skills they ask for first, equivalent terms mirrored (Postgres <-> PostgreSQL). DOCX + PDF in one ATS-safe column, a diff, a cover-letter and outreach **draft**. |
 | **Factuality check** | Every line, number, skill, employer, title, date and degree must trace back to your CV, or nothing is saved. The PDF is read back like an ATS would to check your contact details, headings and keywords survived. |
 | **Versions** | Each tailored CV is kept as `output/cv/<job>/vN/` and listed in the dashboard with a "sent" switch, so you know which CV went where. |
+| **Hiring posts** | Posts that say "send your CV to …" (Hacker News, LinkedIn post search through your own sign-in, or pasted): each gets an email **draft** with a tailored CV attached, written only from your CV. You read it, edit it, and click **Send** — which works only after you set `safety.send_emails` yourself. One email per address per week, 10 a day. |
+| **Follow-ups and interview prep** | Reminders with a ready note for applications with no news; a prep pack (their requirements vs your proof, gaps to talk about, your best stories, questions to ask) when a card moves to Interview. |
+| **People** | Recruiters, hiring teams and post authors, why each is listed, a ready message to copy (never sent by Forsa) and a "contacted" switch. |
 | **Tracker** | Kanban: saved -> applied -> viewed -> interview -> offer / rejected / no reply (auto after 30 days). Reply and interview rates by source, score band and tailored vs base CV (`forsa stats`). |
 | **Still open?** | `forsa verify` checks the posting page; every job also gets text warnings (pay-to-apply, chat-app-only contact, unrealistic pay, stale ad). |
 | **Add any job** | `forsa add URL` (reads schema.org JobPosting data) or paste the text; it is scored like the rest. |
@@ -88,7 +91,7 @@ reported to you and never added. If a line cannot be traced to your CV the gener
 ## Commands
 
 `init [--cv FILE]` · `doctor` · `run` · `serve` · `jobs` · `tailor [JOB_ID…]` · `cv import FILE [--apply]` · `cv show` ·
-`add URL | --text FILE` · `verify` · `stats` · `track COMPANY TITLE --status S` · `applications` · `agent-prompt` ·
+`add URL | --text FILE` · `verify` · `stats` · `posts list|audit|add|draft|send|skip` · `followups` · `prep JOB_ID` · `track COMPANY TITLE --status S` · `applications` · `agent-prompt` ·
 `answer "question" "answer"` · `coach` · `eval` · `providers` · `new-provider NAME` · `templates` · `privacy-check` ·
 `schedule cron|systemd|windows` · `login` (LinkedIn) · `digest` · `dashboard` (static HTML) · `people`
 

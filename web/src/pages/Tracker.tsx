@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ExternalLink, Plus, Trash2 } from "lucide-react";
-import { api, type Application, type Stats } from "@/lib/api";
+import { api, type Application, type FollowUp, type Stats } from "@/lib/api";
 import { useT, type Key } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,12 @@ export default function Tracker() {
   const { t } = useT();
   const apps = useAsync(() => api.get<{ statuses: string[]; items: Application[] }>("/api/applications"));
   const stats = useAsync(() => api.get<Stats>("/api/stats"));
+  const fu = useAsync(() => api.get<FollowUp[]>("/api/followups").catch(() => [] as FollowUp[]));
+  const [prep, setPrep] = useState<{ title: string; text: string } | null>(null);
+  const makePrep = async (a: Application) => {
+    try { const r = await api.post<{ text: string }>(`/api/jobs/${encodeURIComponent(a.job_id)}/prep`); setPrep({ title: a.title, text: r.text }); }
+    catch (e) { setErr((e as Error).message); }
+  };
   const [drag, setDrag] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -51,6 +57,22 @@ export default function Tracker() {
         </div>
       )}
       {err && <ErrorBox message={err} />}
+      {(fu.data ?? []).length > 0 && (
+        <Card className="p-4" data-testid="followups">
+          <h2 className="font-semibold">{t("followups")} · {fu.data!.length}</h2>
+          <p className="mb-2 text-sm text-muted">{t("followupsHint")}</p>
+          <ul className="space-y-2">{fu.data!.map((f) => (
+            <li key={f.key} className="border-t border-line pt-2 text-sm"><b>{f.company}</b> · {f.title} · {f.created.slice(0, 10)}
+              <details><summary className="cursor-pointer text-accent">{t("copy")}</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-bg p-2 font-sans" dir="ltr">{f.draft}</pre></details></li>
+          ))}</ul>
+        </Card>
+      )}
+      {prep && (
+        <Card className="p-4" data-testid="prep">
+          <div className="flex items-center justify-between"><h2 className="font-semibold">{t("prep")}: {prep.title}</h2><Button size="sm" variant="ghost" onClick={() => setPrep(null)}>✕</Button></div>
+          <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-bg p-3 text-sm font-sans" dir="ltr">{prep.text}</pre>
+        </Card>
+      )}
       <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-4 xl:grid-cols-7" data-testid="kanban">
         {apps.data!.statuses.map((st) => {
           const items = apps.data!.items.filter((a) => a.status === st);
@@ -68,6 +90,7 @@ export default function Tracker() {
                       <Select aria-label={`${t("moveTo")}: ${a.title}`} value={a.status} onChange={(e) => void move(a.key, e.target.value)} className="h-8 w-full min-w-0 text-xs">
                         {apps.data!.statuses.map((x) => <option key={x} value={x}>{t(`s_${x}` as Key)}</option>)}
                       </Select>
+                      {a.job_id && (a.status === "interview" || a.status === "offer") && <button onClick={() => void makePrep(a)} className="rounded border border-line px-1.5 text-xs hover:border-accent">{t("prepMake")}</button>}
                       {a.url && <a href={a.url} target="_blank" rel="noreferrer noopener" aria-label="open" className="p-1 text-muted hover:text-accent"><ExternalLink className="h-3.5 w-3.5" /></a>}
                       <button aria-label={`delete ${a.title}`} onClick={() => void remove(a.key)} className="p-1 text-muted hover:text-bad"><Trash2 className="h-3.5 w-3.5" /></button>
                     </div>
