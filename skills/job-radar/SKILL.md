@@ -1,15 +1,19 @@
 ---
 name: forsa
 description: >
-  Set up and run Forsa, a self-hosted job-search CLI: find jobs, score them against the user's profile,
-  draft cover letters and summarise results. Use when the user wants to search for jobs, tune job filters or schedule a
-  job search. Always dry-run first; never changes safety settings or sends anything unless the user explicitly asks;
-  never asks for passwords.
+  Run Forsa, a self-hosted job radar: import the user's CV, find and score jobs from free sources, explain scores,
+  tailor the CV per job (DOCX + PDF, factuality-checked), track applications. Use when the user wants to search for
+  jobs, tailor a CV to a job, or check their applications. Never sends anything, never changes safety settings,
+  never asks for passwords, never invents CV facts.
 ---
 # Forsa
 
-Install and setup steps: see `docs/install.md`. Core commands: `forsa doctor`, `forsa run --dry-run`,
-`forsa status`, `forsa answer "question" "answer"`, `forsa coach`.
+Read `AGENT.md` in the user's data folder first (run `forsa agent-prompt` if it is missing).
+Setup: `forsa init --cv FILE` (or `docker compose up` and the web onboarding). Check: `forsa doctor`.
+Daily: `forsa run`, `forsa jobs`, `forsa verify`, `forsa tailor JOB_ID`, `forsa stats`, `forsa add URL --save`,
+`forsa serve` (dashboard at http://127.0.0.1:8000).
 
-Rules for agents: keep `safety.dry_run` true, never enable `auto_apply`, `auto_connect`, `send_emails`, `mailbox`, `search.recruiters` or email notifications on your own,
-never invent profile facts, never read or copy `.env`, `sessions/` or `profile.md` into chats or commits.
+Rules for agents: keep every `safety.*` key as it is; never enable `auto_apply`, `auto_connect`, `send_emails`,
+`mailbox` or recruiter search on your own; never edit `master_cv.json` to add facts (tailoring fails on purpose if a
+line is not in the CV — report it, do not bypass it); never read or copy `.env`, `sessions/`, `data/` or the CV file
+into chats or commits.
