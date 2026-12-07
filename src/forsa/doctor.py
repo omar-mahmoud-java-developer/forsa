@@ -133,7 +133,7 @@ def check_gitignore(root: Path) -> Check:
     gi = root / ".gitignore"
     if not (root / ".git").exists():
         return Check("git", OFF, "not a git repository")
-    text = gi.read_text() if gi.exists() else ""
+    text = gi.read_text(encoding="utf-8") if gi.exists() else ""
     need = [x for x in (".env", "data/", "sessions/", "profile.md") if x not in text]
     if need:
         return Check("git", WARN, f".gitignore does not cover: {', '.join(need)}", "Add them before committing.")

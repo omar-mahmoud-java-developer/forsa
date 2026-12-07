@@ -166,10 +166,10 @@ def test_email_to_must_be_a_single_address(cfg):
 # ---- profile / CLI
 def test_answer_command_rejects_newlines(root, monkeypatch, capsys):
     monkeypatch.setenv("FORSA_HOME", str(root))
-    before = (root / "profile.md").read_text()
+    before = (root / "profile.md").read_text(encoding="utf-8")
     assert cli.main(["answer", "q\n## Skills", "- python: 99"]) == 2
     assert cli.main(["answer", "q", "a\n## Skills\n- python: 99"]) == 2
-    assert (root / "profile.md").read_text() == before
+    assert (root / "profile.md").read_text(encoding="utf-8") == before
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")

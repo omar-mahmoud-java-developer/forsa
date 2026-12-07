@@ -19,7 +19,7 @@ def test_run_and_status_and_answer(tmp_path, monkeypatch, capsys):
     assert cli.main(["run", "--dry-run"]) == 0
     assert cli.main(["status"]) == 0
     assert cli.main(["answer", "Do you speak Klingon", "No"]) == 0
-    assert "do you speak klingon: No" in (tmp_path / "profile.md").read_text()
+    assert "do you speak klingon: No" in (tmp_path / "profile.md").read_text(encoding="utf-8")
     assert cli.main(["eval"]) == 0
     assert "DRY RUN" in capsys.readouterr().out
 
@@ -39,7 +39,7 @@ def test_doctor_email_needs_env(tmp_path, monkeypatch):
     cli.main(["init", "--yes", "--offline"])
     p = tmp_path / "config.json"
     import json
-    d = json.loads(p.read_text())
+    d = json.loads(p.read_text(encoding="utf-8"))
     d["notify"].update(mode="email", email_to="me@example.com")
     p.write_text(json.dumps(d))
     c = next(c for c in doctor.run_all(tmp_path) if c.name == "email")

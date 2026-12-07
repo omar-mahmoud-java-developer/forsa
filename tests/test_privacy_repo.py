@@ -38,11 +38,11 @@ def test_only_placeholder_emails():
 def test_examples_in_sync_with_packaged_copies():
     pkg = ROOT / "src" / "forsa" / "examples"
     for name in ("config.example.json", "profile.example.md", ".env.example"):
-        assert (ROOT / name).read_text() == (pkg / name).read_text(), name
+        assert (ROOT / name).read_text(encoding="utf-8") == (pkg / name).read_text(encoding="utf-8"), name
 
 
 def test_gitignore_covers_secrets():
-    gi = (ROOT / ".gitignore").read_text()
+    gi = (ROOT / ".gitignore").read_text(encoding="utf-8")
     for needed in (".env", "data/", "sessions/", "logs/", "output/", "*report*.html", "job-radar-report/", "cookies"):
         assert needed in gi
 

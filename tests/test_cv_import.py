@@ -13,7 +13,7 @@ from forsa import config as cfgmod
 from forsa import profile as profmod
 from forsa.cv import builder, parser, reader
 
-CV = (Path(__file__).parent / "fixtures" / "cv" / "sample_cv.txt").read_text()
+CV = (Path(__file__).parent / "fixtures" / "cv" / "sample_cv.txt").read_text(encoding="utf-8")
 
 
 def make_pdf(text: str) -> bytes:
@@ -113,10 +113,10 @@ def test_init_from_cv(tmp_path, monkeypatch):
     assert cfg["safety"]["dry_run"] is True and cfg["safety"]["auto_apply"] is False
     assert cfg["sources"]["enabled"] == onboarding.FREE_DEFAULT
     assert "Data Engineer" in cfg["search"]["titles"]
-    master = json.loads((tmp_path / "master_cv.json").read_text())
+    master = json.loads((tmp_path / "master_cv.json").read_text(encoding="utf-8"))
     assert master["contact"]["name"] == "Jane Example"
     assert (tmp_path / "data" / "cv" / "base.pdf").exists()
-    assert (tmp_path / ".gitignore").read_text().strip().endswith("*")
+    assert (tmp_path / ".gitignore").read_text(encoding="utf-8").strip().endswith("*")
 
 
 def test_init_with_bad_cv_still_sets_up(tmp_path, monkeypatch, capsys):

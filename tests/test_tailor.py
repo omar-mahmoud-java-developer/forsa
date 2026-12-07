@@ -15,7 +15,7 @@ from forsa.store import Store
 from forsa.tailor import FactualityError, TailorError, build, factuality, requirements, tailor_job
 from forsa.tailor import export as ex
 
-CV_TEXT = (Path(__file__).parent / "fixtures" / "cv" / "sample_cv.txt").read_text()
+CV_TEXT = (Path(__file__).parent / "fixtures" / "cv" / "sample_cv.txt").read_text(encoding="utf-8")
 JOB_DESC = """About the role
 We are a fintech in Berlin looking for a Data Engineer.
 
@@ -58,10 +58,10 @@ def test_tailor_end_to_end(setup):
     files = {k: root / v for k, v in r["files"].items()}
     assert files["pdf"].read_bytes()[:5] == b"%PDF-" and files["docx"].stat().st_size > 5000
     assert "kubernetes" in r["match"]["gaps"]  # a gap is reported ...
-    assert "kubernetes" not in files["md"].read_text().lower()  # ... and never added to the CV
+    assert "kubernetes" not in files["md"].read_text(encoding="utf-8").lower()  # ... and never added to the CV
     assert r["ats"]["ok"] and "airflow" in r["ats"]["keywords_found"]
-    assert "Changes:" in files["diff"].read_text()
-    assert "DRAFT" in files["cover"].read_text()
+    assert "Changes:" in files["diff"].read_text(encoding="utf-8")
+    assert "DRAFT" in files["cover"].read_text(encoding="utf-8")
     assert store.cv_versions("job-1")[0]["version"] == 1
     assert tailor_job(root, cfg, store, "job-1")["version"] == 2  # versions are kept, never overwritten
 

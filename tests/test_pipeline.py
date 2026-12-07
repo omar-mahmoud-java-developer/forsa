@@ -20,7 +20,7 @@ def test_dry_run_default_end_to_end(root, cfg, profile, store):
     res = _run(root, cfg, profile, store)
     assert res.dry_run and res.new_jobs == 5 and not res.applications and not res.connects
     assert (root / "output" / "digest.html").exists()
-    assert "DRY RUN" in (root / "output" / "digest.html").read_text()
+    assert "DRY RUN" in (root / "output" / "digest.html").read_text(encoding="utf-8")
     assert res.digest_status.startswith("not sent")
     assert list((root / "output" / "drafts").glob("cover-*.md"))  # drafts only, nothing sent
 
@@ -68,7 +68,7 @@ def test_missing_answer_skips_and_flags(root, cfg, profile, store):
     r = _run(root, cfg, profile, store, driver_factory=factory)
     assert not any(a["status"] == "applied" for a in r.applications)
     assert store.flags() and "needs your answer" in store.flags()[0]["reason"]
-    assert "needs your answer" in (root / "output" / "digest.html").read_text()
+    assert "needs your answer" in (root / "output" / "digest.html").read_text(encoding="utf-8")
 
 
 def test_digest_goes_only_to_yourself_and_only_when_configured(cfg, monkeypatch):

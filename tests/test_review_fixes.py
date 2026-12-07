@@ -40,7 +40,7 @@ def test_init_never_overwrites_a_lone_profile(tmp_path, monkeypatch):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
     (tmp_path / "profile.md").write_text("name: Hand Written\n")
     assert cli.main(["init", "--yes", "--offline"]) == 1
-    assert (tmp_path / "profile.md").read_text() == "name: Hand Written\n"
+    assert (tmp_path / "profile.md").read_text(encoding="utf-8") == "name: Hand Written\n"
 
 
 class _Src(base.Provider):
