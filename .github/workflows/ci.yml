@@ -47,7 +47,8 @@ jobs:
         run: npm run build
         working-directory: web
       - name: the committed build (src/forsa/web) must match the sources
-        run: git diff --exit-code -- src/forsa/web || { echo "run: cd web && npm run build, then commit src/forsa/web"; exit 1; }
+        run: |
+          git diff --exit-code -- src/forsa/web || { echo "Stale build. Rebuild with 'cd web && npm run build' and commit src/forsa/web"; exit 1; }
       - run: pip install -e .
       - name: end-to-end tests (Playwright)
         working-directory: web
