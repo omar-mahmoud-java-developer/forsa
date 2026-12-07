@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  python:
+  test:
     strategy:
       fail-fast: false
       matrix:
