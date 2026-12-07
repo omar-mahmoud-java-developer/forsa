@@ -134,7 +134,7 @@ def _location(job: Job, cfg: dict) -> tuple[float, str]:
         return 0.1, f"open to locals only ('{m.group(0)}')"
     if mode == "remote" and "remote" in modes:
         rest = re.sub(r"\b(remote|fully|100%|work from home|wfh)\b|[-–(),/|]", " ", loc).strip()
-        restricted = len(rest) > 2 and not _ANYWHERE.search(loc)
+        restricted = bool(re.search(r"[a-z]{2,}", rest)) and not _ANYWHERE.search(loc)
         if restricted and terms and not in_mine:
             return 0.3, f"remote, but only for people in {job.location}"
         return 1.0, "remote, as you want"

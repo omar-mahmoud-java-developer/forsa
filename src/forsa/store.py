@@ -91,17 +91,24 @@ class Store:
         self._migrate()
         self.db.commit()
 
+    def _add_column(self, table: str, name: str, typ: str) -> None:
+        try:
+            self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ}")
+        except sqlite3.OperationalError as ex:  # another connection migrated at the same moment
+            if "duplicate column" not in str(ex):
+                raise
+
     def _migrate(self) -> None:
         """Add columns that newer versions need (v1 -> v2). Safe to run on every start."""
         cols = {r["name"] for r in self.db.execute("PRAGMA table_info(jobs)")}
         for name, typ in (("fingerprint", "TEXT"), ("posted_at", "TEXT"), ("work_mode", "TEXT"), ("salary", "TEXT"),
                           ("hidden", "INTEGER DEFAULT 0"), ("live", "TEXT")):
             if name not in cols:
-                self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {typ}")
+                self._add_column("jobs", name, typ)
         acols = {r["name"] for r in self.db.execute("PRAGMA table_info(applications)")}
         for name, typ in (("notes", "TEXT"), ("url", "TEXT"), ("cv_version", "INTEGER")):
             if name not in acols:
-                self.db.execute(f"ALTER TABLE applications ADD COLUMN {name} {typ}")
+                self._add_column("applications", name, typ)
         self.db.execute("CREATE INDEX IF NOT EXISTS jobs_fp ON jobs(fingerprint)")
         row = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
         if row and int(row["value"]) < SCHEMA_VERSION:

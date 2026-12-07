@@ -143,3 +143,11 @@ def test_cli_tailor_and_exit_codes(setup, monkeypatch, capsys):
     assert cli.main(["tailor", "job-1"]) == 0
     assert "factuality pass" in capsys.readouterr().out
     assert cli.main(["tailor", "nope"]) == 1
+
+
+def test_ad_without_requirements_is_not_a_perfect_match(setup):
+    from forsa.tailor import match
+
+    root, _cfg, _store = setup
+    m = match.analyse(onboarding.load_master(root), requirements.extract("", "Gardener", []))
+    assert m["match"] == 0 and m["no_requirements"]

@@ -64,7 +64,19 @@ def check(url: str, opener=None, timeout: float = 20) -> tuple[str, str]:
     m = _CLOSED.search(text)
     if m:
         return "closed", f"the page says: '{m.group(0)}'"
-    ident = re.findall(r"\d{4,}", url)
-    if ident and not any(i in final for i in ident) and final.rstrip("/") != url.rstrip("/"):
-        return "closed", "the job link now redirects to a general page"
+    if final.rstrip("/") != url.rstrip("/") and _generic_page(url, final):
+        return "closed", "the job link now redirects to a general careers page"
     return "open", "the page is up and does not say it is closed"
+
+
+def _generic_page(original: str, final: str) -> bool:
+    """A redirect to a site root or a listing page (/jobs, /careers ...) usually means the posting is gone.
+    Redirects to another specific page (an ATS, a new URL format) are not treated as closed."""
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    o, f = urlsplit(original), urlsplit(final)
+    fpath = f.path.rstrip("/")
+    if fpath == "":
+        return True
+    deeper_before = len([x for x in o.path.split("/") if x]) > len([x for x in fpath.split("/") if x])
+    return deeper_before and bool(re.search(r"/(jobs?|careers?|positions|openings|vacancies|search|404)$", fpath, re.I))

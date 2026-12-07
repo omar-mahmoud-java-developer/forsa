@@ -51,7 +51,7 @@ def cmd_init(a, root: Path) -> int:
 
     def yes(q: str, d: bool = True) -> bool:
         return ask(q + (" (Y/n)" if d else " (y/N)"), "y" if d else "n").lower().startswith("y")
-    if onboarding.is_set_up(root) and not a.force:
+    if onboarding.has_any_setup(root) and not a.force:
         print("config.json / profile.md already exist (use --force to overwrite).")
         return 1
     banner.show(force=True)
@@ -231,8 +231,10 @@ def cmd_add(a, root: Path) -> int:
     except (OSError, ValueError) as ex:
         print(f"error: {ex}")
         return 2
+    from .normalize import fingerprint  # noqa: PLC0415
+
     score_job(job, cfg, prof)
-    store.upsert_job(job.to_row())
+    store.upsert_job({**job.to_row(), "fingerprint": fingerprint(job) if job.company else ""})
     key = store.save_job(job.id) if a.save else ""
     print(f"added {job.id}: {job.title} | {job.company or '?'} | score {job.score} ({job.tier})"
           + (" | saved to your tracker" if key else ""))

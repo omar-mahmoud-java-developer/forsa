@@ -100,4 +100,10 @@ def example_profile() -> str:
 
 
 def is_set_up(root: Path) -> bool:
+    """Both files exist: the folder is ready to use."""
     return (root / "config.json").is_file() and (root / "profile.md").is_file()
+
+
+def has_any_setup(root: Path) -> bool:
+    """Either file exists: setup must not overwrite it without --force."""
+    return (root / "config.json").is_file() or (root / "profile.md").is_file()

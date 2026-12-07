@@ -123,3 +123,8 @@ def test_run_in_background(client):
         time.sleep(0.1)
     assert c.get("/api/health").json()["run"]["state"] == "done"
     assert c.get("/api/jobs").json()["total"] == 5  # demo source
+
+
+def test_unknown_api_path_is_404_not_the_page(client):
+    c, _ = client
+    assert c.get("/api/nope").status_code == 404

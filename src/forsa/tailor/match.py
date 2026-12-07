@@ -59,9 +59,10 @@ def analyse(cv: dict, req: dict) -> dict:
             return 1.0
         return sum(1.0 if r["status"] == "direct" else 0.6 if r["status"] == "listed" else 0 for r in rs) / len(rs)
 
-    score = round(100 * (0.8 * cov(req_rows) + 0.2 * cov(pref_rows)))
+    score = round(100 * (0.8 * cov(req_rows) + 0.2 * cov(pref_rows))) if rows else 0
     return {
         "match": score,
+        "no_requirements": not rows,
         "required_covered": sum(r["status"] != "gap" for r in req_rows), "required_total": len(req_rows),
         "preferred_covered": sum(r["status"] != "gap" for r in pref_rows), "preferred_total": len(pref_rows),
         "rows": rows,
@@ -75,6 +76,9 @@ def report_md(job: dict, req: dict, m: dict, years: float | None) -> str:
     lines = [f"# Match report: {job.get('title', '')} at {job.get('company', '')}", "",
              f"**Match: {m['match']}/100** · required {m['required_covered']}/{m['required_total']} · "
              f"preferred {m['preferred_covered']}/{m['preferred_total']}", ""]
+    if m.get("no_requirements"):
+        lines += ["No skills were found in the ad text (it may be empty or very short), so the match is 0, not a verdict.",
+                  ""]
     if m["years_required"]:
         fit = "fits" if years is not None and years >= m["years_required"] else "check"
         lines.append(f"- Years asked: {m['years_required']}+ · your CV: {years if years is not None else '?'} ({fit})")

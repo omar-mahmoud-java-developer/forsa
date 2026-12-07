@@ -139,6 +139,13 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
                     store.update_job_data(twin["id"], data)
                 dup_old += 1
                 continue
+        stored = store.get_job(j.id)
+        if stored:  # links found on other sources in earlier runs stay
+            old_also = json.loads(stored.get("data") or "{}").get("also_on", [])
+            also = j.extra.setdefault("also_on", [])
+            also += [a for a in old_also if a not in also]
+            if not also:
+                j.extra.pop("also_on")
         score_job(j, cfg, profile)
         warn = liveness.signals({"title": j.title, "description": j.description, "posted_at": j.posted_at})
         if warn:

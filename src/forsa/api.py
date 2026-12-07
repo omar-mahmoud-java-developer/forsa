@@ -164,7 +164,7 @@ def create_app(root: Path | None = None) -> FastAPI:
 
     @app.post("/api/onboarding")
     def onboard(body: Onboard, r: Path = Depends(get_root)):
-        if onboarding.is_set_up(r) and not body.force:
+        if onboarding.has_any_setup(r) and not body.force:
             raise HTTPException(409, "already set up (send force=true to overwrite config.json and profile.md)")
         from .cv import builder  # noqa: PLC0415
 
@@ -226,7 +226,8 @@ def create_app(root: Path | None = None) -> FastAPI:
     # ------------------------------------------------------------------ jobs
     @app.get("/api/jobs")
     def jobs(q: str = "", source: str = "", min_score: int = 0, location: str = "", remote: bool = False,
-             days: int = 0, tier: str = "", live: str = "", limit: int = Query(50, le=500), offset: int = 0,
+             days: int = 0, tier: str = "", live: str = "", limit: int = Query(50, ge=1, le=500),
+             offset: int = Query(0, ge=0),
              store: Store = Depends(get_store)):
         rows = store.jobs(min_score=min_score)
         if tier:
@@ -276,8 +277,10 @@ def create_app(root: Path | None = None) -> FastAPI:
                 else addjob.from_url(body.url)
         except Exception as ex:  # noqa: BLE001 - network or parse problems become a readable 422
             raise HTTPException(422, f"could not add the job: {str(ex)[:160]}") from None
+        from .normalize import fingerprint  # noqa: PLC0415
+
         score_job(j, cfg, profmod.load(r / "profile.md"))
-        store.upsert_job(j.to_row())
+        store.upsert_job({**j.to_row(), "fingerprint": fingerprint(j) if j.company else ""})
         if body.save:
             store.save_job(j.id)
         return {"id": j.id, "score": j.score, "title": j.title}
@@ -422,6 +425,8 @@ def create_app(root: Path | None = None) -> FastAPI:
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):
+            if path.startswith("api/"):
+                raise HTTPException(404, "unknown API path (see /api/docs)")
             f = (WEB_DIST / path).resolve()
             if path and WEB_DIST.resolve() in f.parents and f.is_file():
                 return FileResponse(f)

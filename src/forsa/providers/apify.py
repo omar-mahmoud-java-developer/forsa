@@ -84,8 +84,11 @@ class ApifyProvider(Provider):
             raise http.SourceError("apify: no actor configured",
                                    'set sources.plugin_options.apify.actor, e.g. "owner~actor-name"')
         loc = next((str(x.get("name", x) if isinstance(x, dict) else x) for x in search_cfg["locations"]), "")
-        raw = json.dumps(self.options.get("input", {})).replace("{query}", query_terms(search_cfg, 1)[0]).replace(
-            "{location}", loc)
+        def esc(v: str) -> str:
+            return json.dumps(v)[1:-1]  # safe inside a JSON string
+
+        raw = json.dumps(self.options.get("input", {})).replace("{query}", esc(query_terms(search_cfg, 1)[0])).replace(
+            "{location}", esc(loc))
         try:
             items = http.get_json(RUN.format(actor=actor), self.name,
                                   {"token": self._token(), "limit": int(self.options.get("max_items", 100))},

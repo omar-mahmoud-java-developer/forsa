@@ -103,7 +103,8 @@ def canonical_url(url: str) -> str:
     p = urlsplit(url.strip())
     q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=False) if not _TRACKING.match(k)]
     path = p.path.rstrip("/") or "/"
-    return urlunsplit((p.scheme.lower() or "https", p.netloc.lower().removeprefix("www."), path, urlencode(q), ""))
+    frag = p.fragment if p.fragment.startswith(("/", "!")) else ""  # single-page apps route in the fragment
+    return urlunsplit((p.scheme.lower() or "https", p.netloc.lower().removeprefix("www."), path, urlencode(q), frag))
 
 
 def _norm(s: str) -> str:
