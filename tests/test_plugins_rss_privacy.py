@@ -97,7 +97,7 @@ def test_repo_itself_passes_privacy_check():
 
 def test_cli_new_provider_providers_and_privacy(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
-    cli.main(["init", "--yes"])
+    cli.main(["init", "--yes", "--offline"])
     assert cli.main(["new-provider", "board2"]) == 0
     assert cli.main(["providers"]) == 0
     out = capsys.readouterr().out

@@ -10,50 +10,40 @@ from __future__ import annotations
 import re
 
 SKILLS = """
-python java javascript typescript go golang rust c c++ c# .net kotlin swift scala ruby php r matlab perl dart elixir
-haskell clojure lua bash shell powershell sql nosql graphql html css sass
-react angular vue svelte next.js nuxt redux node.js express nestjs django flask fastapi spring spring boot hibernate
-rails laravel symfony asp.net blazor flutter react native android ios xamarin jquery tailwind bootstrap webpack vite
-postgresql mysql mariadb sqlite oracle sql server mongodb redis cassandra dynamodb elasticsearch opensearch neo4j
-snowflake bigquery redshift clickhouse kafka rabbitmq activemq sqs pubsub nats
-aws azure gcp google cloud docker kubernetes helm terraform ansible pulumi openshift jenkins github actions gitlab ci
-circleci argo cd ci/cd linux unix nginx apache prometheus grafana datadog new relic splunk elk sentry
-microservices rest rest apis grpc soap event-driven serverless lambda oauth jwt sso saml
-git jira confluence agile scrum kanban tdd bdd unit testing integration testing junit pytest jest cypress selenium
-playwright mockito
-pandas numpy scipy scikit-learn tensorflow pytorch keras spark pyspark hadoop airflow dbt databricks mlflow
-machine learning deep learning nlp computer vision llm generative ai langchain rag data analysis data engineering
-etl power bi tableau looker excel statistics
-figma sketch adobe xd photoshop illustrator ux ui design user research wireframing prototyping
-seo sem google analytics content marketing social media crm salesforce hubspot b2b sales account management
-lead generation negotiation customer success
-project management product management stakeholder management roadmap okr budgeting forecasting
-accounting financial analysis ifrs gaap sap erp payroll audit
-recruiting sourcing onboarding hr
-nursing patient care icu emergency care phlebotomy cpr bls
-autocad solidworks revit plc scada six sigma lean
-cybersecurity penetration testing siem soc iso 27001 network security firewall
-english arabic french german spanish italian portuguese dutch turkish russian chinese japanese hindi urdu
-""".split("\n")
+python, java, javascript, typescript, golang, rust, c++, c#, .net, kotlin, swift, scala, ruby, php, matlab, perl, dart,
+elixir, haskell, clojure, lua, bash, shell scripting, powershell, sql, nosql, graphql, html, css, sass,
+react, angular, vue, svelte, next.js, nuxt, redux, node.js, express, nestjs, django, flask, fastapi, spring,
+spring boot, spring security, spring mvc, hibernate, jpa, rails, ruby on rails, laravel, symfony, asp.net, blazor,
+flutter, react native, android, ios, xamarin, jquery, tailwind, bootstrap, webpack, vite,
+postgresql, mysql, mariadb, sqlite, oracle, sql server, mongodb, redis, cassandra, dynamodb, elasticsearch, opensearch,
+neo4j, snowflake, bigquery, redshift, clickhouse, kafka, rabbitmq, activemq, amazon sqs, pub/sub, nats,
+aws, azure, google cloud, docker, kubernetes, helm, terraform, ansible, pulumi, openshift, jenkins, github actions,
+gitlab ci, circleci, argo cd, ci/cd, linux, unix, nginx, prometheus, grafana, datadog, new relic, splunk, elk, sentry,
+microservices, rest apis, grpc, soap, event-driven architecture, serverless, aws lambda, oauth, oauth 2.0, jwt, sso,
+saml, rbac, distributed systems, system design, design patterns, object-oriented design, data structures, algorithms,
+git, jira, confluence, agile, scrum, kanban, tdd, bdd, unit testing, integration testing, junit, pytest, jest,
+cypress, selenium, playwright, mockito, maven, gradle,
+pandas, numpy, scipy, scikit-learn, tensorflow, pytorch, keras, spark, pyspark, hadoop, airflow, dbt, databricks,
+mlflow, machine learning, deep learning, nlp, computer vision, llm, generative ai, langchain, rag, data analysis,
+data engineering, data modeling, etl, power bi, tableau, looker, excel, statistics,
+figma, sketch, adobe xd, photoshop, illustrator, ux design, ui design, user research, wireframing, prototyping,
+seo, sem, google analytics, content marketing, social media marketing, crm, salesforce, hubspot, b2b sales,
+account management, lead generation, negotiation, customer success,
+project management, product management, stakeholder management, product roadmap, okrs, budgeting, forecasting,
+accounting, financial analysis, ifrs, gaap, sap, erp, payroll, auditing,
+recruiting, sourcing, onboarding, employee relations,
+nursing, patient care, icu, emergency care, phlebotomy, cpr, bls,
+autocad, solidworks, revit, plc, scada, six sigma, lean manufacturing,
+cybersecurity, penetration testing, siem, soc, iso 27001, network security, firewalls
+"""
 
-TERMS: list[str] = []
-for line in SKILLS:
-    TERMS += line.split()
-PHRASES = [
-    "spring boot", "next.js", "node.js", "react native", "google cloud", "github actions", "gitlab ci", "argo cd",
-    "new relic", "rest apis", "event-driven", "unit testing", "integration testing", "machine learning",
-    "deep learning", "computer vision", "generative ai", "data analysis", "data engineering", "power bi",
-    "adobe xd", "user research", "content marketing", "social media", "account management", "lead generation",
-    "customer success", "project management", "product management", "stakeholder management", "financial analysis",
-    "patient care", "emergency care", "six sigma", "penetration testing", "iso 27001", "network security",
-    "sql server", "asp.net", "ui design", "ux design", "b2b sales",
-]
-VOCAB = sorted(set(PHRASES) | {t for t in TERMS if t not in {"c", "r", "go", "ci", "cd", "ui", "ux", "sso", "lean"}},
-               key=len, reverse=True)
-ALIASES = {"golang": "go", "postgres": "postgresql", "k8s": "kubernetes", "js": "javascript", "ts": "typescript",
-           "nodejs": "node.js", "node": "node.js", "reactjs": "react", "react.js": "react", "vuejs": "vue",
-           "springboot": "spring boot", "gcp": "google cloud", "ml": "machine learning", "restful": "rest apis",
-           "rest api": "rest apis", "ci/cd": "ci/cd", "mssql": "sql server", "dotnet": ".net"}
+VOCAB = sorted({t.strip() for t in SKILLS.replace("\n", " ").split(",") if t.strip()}, key=len, reverse=True)
+ALIASES = {"golang": "golang", "go": "golang", "postgres": "postgresql", "k8s": "kubernetes", "js": "javascript",
+           "ts": "typescript", "nodejs": "node.js", "reactjs": "react", "react.js": "react", "vuejs": "vue",
+           "springboot": "spring boot", "gcp": "google cloud", "restful apis": "rest apis", "rest api": "rest apis",
+           "restful api": "rest apis", "restful": "rest apis", "mssql": "sql server", "dotnet": ".net",
+           "ci / cd": "ci/cd", "oauth2": "oauth 2.0", "lambda": "aws lambda", "sqs": "amazon sqs",
+           "hibernate / jpa": "hibernate"}
 LANGUAGES = {"english", "arabic", "french", "german", "spanish", "italian", "portuguese", "dutch", "turkish", "russian",
              "chinese", "japanese", "hindi", "urdu", "polish", "romanian", "swedish", "danish", "norwegian", "finnish",
              "greek", "hebrew", "korean", "czech", "hungarian"}
@@ -94,7 +84,7 @@ def find_skills(text: str, extra: list[str] | None = None) -> list[str]:
             covered.append((m.start(), m.end()))
             found.setdefault(canon(term), m.start())
     for alias, real in ALIASES.items():
-        if real not in found:
+        if real not in found and alias not in ("go", "ts", "js"):  # too ambiguous as plain words
             m = term_re(alias).search(text)
             if m:
                 found[real] = m.start()

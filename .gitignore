@@ -37,3 +37,6 @@ build/
 # your own customisations (may contain personal text); use `git add -f` to share on purpose
 plugins/
 templates/
+# personal files Forsa writes in a data folder
+master_cv.json
+AGENT.md

@@ -6,16 +6,16 @@ from forsa.config import load
 
 def test_init_yes_creates_safe_files(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
-    assert cli.main(["init", "--yes"]) == 0
+    assert cli.main(["init", "--yes", "--offline"]) == 0
     cfg = load(tmp_path / "config.json")
     assert cfg["safety"]["dry_run"] and not cfg["safety"]["auto_apply"]
     assert (tmp_path / ".env").exists() and "[ OK ] config" in capsys.readouterr().out
-    assert cli.main(["init", "--yes"]) == 1  # refuses to overwrite
+    assert cli.main(["init", "--yes", "--offline"]) == 1  # refuses to overwrite
 
 
 def test_run_and_status_and_answer(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
-    cli.main(["init", "--yes"])
+    cli.main(["init", "--yes", "--offline"])
     assert cli.main(["run", "--dry-run"]) == 0
     assert cli.main(["status"]) == 0
     assert cli.main(["answer", "Do you speak Klingon", "No"]) == 0
@@ -36,7 +36,7 @@ def test_doctor_reports_each_problem_with_fix(tmp_path, monkeypatch):
 def test_doctor_email_needs_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
     monkeypatch.delenv("FORSA_SMTP_USER", raising=False)
-    cli.main(["init", "--yes"])
+    cli.main(["init", "--yes", "--offline"])
     p = tmp_path / "config.json"
     import json
     d = json.loads(p.read_text())
@@ -63,7 +63,7 @@ def test_schedule_snippets(tmp_path):
 
 def test_banner_shows_project_and_author_on_stderr(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
-    cli.main(["init", "--yes"])
+    cli.main(["init", "--yes", "--offline"])
     cap = capsys.readouterr()
     assert "Forsa" in cap.err and "Omar Qenawy" in cap.err and "فرصة" in cap.err
     assert "صَلِّ وَسَلِّمْ" in cap.err  # the author's sentence

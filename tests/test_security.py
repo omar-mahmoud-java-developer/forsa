@@ -175,7 +175,7 @@ def test_answer_command_rejects_newlines(root, monkeypatch, capsys):
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
 def test_env_and_data_are_owner_only(tmp_path, monkeypatch):
     monkeypatch.setenv("FORSA_HOME", str(tmp_path))
-    cli.main(["init", "--yes"])
+    cli.main(["init", "--yes", "--offline"])
     assert stat.S_IMODE((tmp_path / ".env").stat().st_mode) == 0o600
     Store(tmp_path / "data" / "x.sqlite").close()
     assert stat.S_IMODE((tmp_path / "data").stat().st_mode) == 0o700
