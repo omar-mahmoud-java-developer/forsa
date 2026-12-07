@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import dashboard, judge, mailbox, notify, recruiters
+from . import dashboard, judge, liveness, mailbox, notify, recruiters
 from . import llm as llmmod
 from .apply.runner import FormDriver, run_application
 from .config import env
@@ -140,6 +140,9 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
                 dup_old += 1
                 continue
         score_job(j, cfg, profile)
+        warn = liveness.signals({"title": j.title, "description": j.description, "posted_at": j.posted_at})
+        if warn:
+            j.extra["warnings"] = warn
         row = j.to_row()
         row["fingerprint"] = fp
         res.new_jobs += store.upsert_job(row)

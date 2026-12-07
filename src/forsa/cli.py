@@ -189,6 +189,58 @@ def cmd_tailor(a, root: Path) -> int:
     return rc
 
 
+def cmd_verify(a, root: Path) -> int:
+    """Check that postings are still open (reads each public job page once) and show ghost/scam warnings."""
+    from . import liveness  # noqa: PLC0415
+
+    _cfg, _prof, store = _setup(root)
+    rows = [store.get_job(i) for i in a.job_ids] if a.job_ids else store.jobs(tier="best")[: a.top]
+    for j in rows:
+        if j is None:
+            continue
+        state, why = liveness.check(j["url"])
+        store.set_live(j["id"], state)
+        warn = liveness.signals(j)
+        print(f"{state:7} {j['id']:28} {j['title'][:40]:40} {why}" + (f" | warnings: {'; '.join(warn)}" if warn else ""))
+    return 0
+
+
+def cmd_add(a, root: Path) -> int:
+    """Add a job you found yourself: forsa add URL, or forsa add --text FILE --title T --company C."""
+    from . import addjob  # noqa: PLC0415
+    from .scoring import score_job  # noqa: PLC0415
+
+    cfg, prof, store = _setup(root)
+    try:
+        if a.text:
+            text = sys.stdin.read() if a.text == "-" else Path(a.text).read_text(encoding="utf-8")
+            job = addjob.from_text(text, a.title or "", a.company or "", a.location or "", a.url or "")
+        elif a.url:
+            job = addjob.from_url(a.url)
+        else:
+            print("usage: forsa add URL   or   forsa add --text FILE --title TITLE [--company C]")
+            return 2
+    except (OSError, ValueError) as ex:
+        print(f"error: {ex}")
+        return 2
+    score_job(job, cfg, prof)
+    store.upsert_job(job.to_row())
+    key = store.save_job(job.id) if a.save else ""
+    print(f"added {job.id}: {job.title} | {job.company or '?'} | score {job.score} ({job.tier})"
+          + (" | saved to your tracker" if key else ""))
+    print(f"next: forsa tailor {job.id}")
+    return 0
+
+
+def cmd_stats(a, root: Path) -> int:
+    from . import stats  # noqa: PLC0415
+
+    _cfg, _prof, store = _setup(root)
+    s = stats.compute(store)
+    print(json.dumps(s, indent=2) if a.json else stats.format_text(s))
+    return 0
+
+
 def cmd_jobs(a, root: Path) -> int:
     _cfg, _prof, store = _setup(root)
     rows = store.jobs(min_score=a.min_score)[: a.limit]
@@ -475,6 +527,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--top", type=int, default=3)
     s.add_argument("--rephrase", action="store_true", help="let the configured LLM reword bullets (each is checked)")
     s.add_argument("--no-letter", action="store_true", help="skip the cover letter and outreach drafts")
+    s = sub.add_parser("verify", help="check that jobs are still open; flag ghost/scam signals")
+    s.add_argument("job_ids", nargs="*")
+    s.add_argument("--top", type=int, default=10)
+    s = sub.add_parser("add", help="add a job by URL (or --text FILE) and score it")
+    s.add_argument("url", nargs="?")
+    s.add_argument("--text", help="file with the job ad text ('-' = stdin)")
+    s.add_argument("--title")
+    s.add_argument("--company")
+    s.add_argument("--location")
+    s.add_argument("--save", action="store_true", help="also put it on your tracker as 'saved'")
+    s = sub.add_parser("stats", help="your funnel: replies and interviews by source, score and tailored CV")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("jobs", help="list stored jobs with ids and scores")
     s.add_argument("--min-score", type=int, default=0)
     s.add_argument("--limit", type=int, default=30)
@@ -501,7 +565,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("track", help="add/update an application by hand")
     s.add_argument("company")
     s.add_argument("title")
-    s.add_argument("--status", default="applied", choices=["applied", "viewed", "interview", "offer", "rejected"])
+    s.add_argument("--status", default="applied",
+                   choices=["saved", "applied", "viewed", "interview", "offer", "rejected", "ghosted"])
     s = sub.add_parser("people", help="list or delete discovered recruiters")
     s.add_argument("action", choices=["list", "purge"], nargs="?", default="list")
     s.add_argument("--all", action="store_true", help="with purge: delete every stored contact")
@@ -523,7 +588,8 @@ def main(argv: list[str] | None = None) -> int:
                "eval": cmd_eval, "status": cmd_status, "answer": cmd_answer, "login": cmd_login,
                "reset-session": cmd_reset_session, "schedule": cmd_schedule, "providers": cmd_providers,
                "new-provider": cmd_new_provider, "dashboard": cmd_dashboard, "applications": cmd_applications,
-               "track": cmd_track, "cv": cmd_cv, "tailor": cmd_tailor, "jobs": cmd_jobs, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
+               "track": cmd_track, "cv": cmd_cv, "tailor": cmd_tailor, "jobs": cmd_jobs,
+               "verify": cmd_verify, "add": cmd_add, "stats": cmd_stats, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
     try:
         return handler(args, root)
     except (cfgmod.ConfigError, profmod.ProfileError) as ex:
