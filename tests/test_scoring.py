@@ -47,7 +47,7 @@ def test_works_for_any_stack(cfg):
     cfg["search"]["titles"] = ["Nurse"]
     cfg["scoring"]["skills"] = {"icu": 10}
     j = score_job(J(title="ICU Nurse", description="ICU ward. 2 years of experience.", location="Berlin, Germany"), cfg)
-    assert j.tier in ("best", "stretch") and "icu" in j.why
+    assert j.tier in ("best", "stretch") and "icu" in j.extra["skills_have"]
 
 
 def test_required_years():

@@ -48,7 +48,9 @@ def cmd_init(a, root: Path) -> int:
 
     interactive = not a.yes and sys.stdin.isatty()
     ask = (lambda q, d="": (input(f"{q} [{d}]: ").strip() or d)) if interactive else (lambda q, d="": d)
-    yes = (lambda q, d=True: ask(q + (" (Y/n)" if d else " (y/N)"), "y" if d else "n").lower().startswith("y"))
+
+    def yes(q: str, d: bool = True) -> bool:
+        return ask(q + (" (Y/n)" if d else " (y/N)"), "y" if d else "n").lower().startswith("y")
     if onboarding.is_set_up(root) and not a.force:
         print("config.json / profile.md already exist (use --force to overwrite).")
         return 1
@@ -110,6 +112,92 @@ def cmd_init(a, root: Path) -> int:
 
 def _list(text: str) -> list[str]:
     return [t.strip() for t in text.split(",") if t.strip()]
+
+
+def cmd_cv(a, root: Path) -> int:
+    """forsa cv import FILE [--apply] | forsa cv show"""
+    from . import onboarding  # noqa: PLC0415
+    from .cv.reader import CVReadError  # noqa: PLC0415
+
+    if a.action == "show":
+        cv = onboarding.load_master(root)
+        if not cv:
+            print("No master CV yet: forsa cv import YOUR_CV.pdf")
+            return 1
+        print(json.dumps({k: v for k, v in cv.items() if k != "raw_text"}, indent=2, ensure_ascii=False))
+        return 0
+    if not a.file:
+        print("usage: forsa cv import FILE")
+        return 2
+    try:
+        s = onboarding.import_cv(root, Path(a.file).expanduser().read_bytes(), Path(a.file).name)
+    except (OSError, CVReadError) as ex:
+        print(f"error: {ex}")
+        return 2
+    print(f"wrote master_cv.json: {s['profile']['name']}, {s['profile']['years_experience'] or '?'} years, "
+          f"{len(s['skills'])} skills; titles: {', '.join(s['config']['search']['titles'])}")
+    for n in s["notes"]:
+        print(f"  note: {n}")
+    if a.apply:
+        import copy as _copy  # noqa: PLC0415
+
+        cfg = json.loads((root / "config.json").read_text(encoding="utf-8")) if (root / "config.json").exists() \
+            else onboarding.example_config()
+        before = _copy.deepcopy(cfg)
+        onboarding.builder.apply_config(cfg, s["config"])
+        (root / "config.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        if (root / "profile.md").exists():
+            (root / "profile.md.bak").write_text((root / "profile.md").read_text(encoding="utf-8"), encoding="utf-8")
+        (root / "profile.md").write_text(onboarding.builder.profile_md(s), encoding="utf-8")
+        print("updated config.json (search + scoring.skills) and profile.md (old copy: profile.md.bak)"
+              + ("" if before != cfg else "; nothing changed in config.json"))
+    else:
+        print("config.json and profile.md were NOT changed (add --apply to update them from this CV).")
+    return 0
+
+
+def cmd_tailor(a, root: Path) -> int:
+    from . import llm as llmmod  # noqa: PLC0415
+    from .tailor import FactualityError, TailorError, tailor_job  # noqa: PLC0415
+
+    cfg, _prof, store = _setup(root)
+    llm = llmmod.LLM(cfg["llm"]["provider"], cfg["llm"]["model"], cfg["llm"]["max_calls_per_run"]) if a.rephrase else None
+    ids = a.job_ids or [j["id"] for j in store.jobs(tier="best")[: a.top]]
+    if not ids:
+        print("No job ids given and no 'best' jobs yet. Run `forsa run` first, or `forsa jobs` to list ids.")
+        return 1
+    rc = 0
+    for jid in ids:
+        try:
+            r = tailor_job(root, cfg, store, jid, llm=llm, rephrase=a.rephrase, cover_letter=not a.no_letter)
+        except FactualityError as ex:
+            print(f"{jid}: FAILED the factuality check, nothing saved:")
+            for p in ex.problems[:10]:
+                print(f"  - [{p['where']}] {p['text'][:90]}  -> {p['why']}")
+            rc = 3
+            continue
+        except TailorError as ex:
+            print(f"{jid}: {ex}")
+            rc = rc or 1
+            continue
+        m, ats = r["match"], r["ats"]
+        print(f"{jid}: v{r['version']} match {m['match']}/100 (required {m['required_covered']}/{m['required_total']})"
+              f", factuality pass, ATS {'ok' if ats['ok'] else 'WARN ' + str(ats['checks'])}")
+        print(f"  {r['files']['pdf']}\n  {r['files']['docx']}\n  report: {r['files']['report']}")
+        if m["gaps"]:
+            print(f"  gaps (not added to your CV): {', '.join(m['gaps'][:8])}")
+    return rc
+
+
+def cmd_jobs(a, root: Path) -> int:
+    _cfg, _prof, store = _setup(root)
+    rows = store.jobs(min_score=a.min_score)[: a.limit]
+    if not rows:
+        print("No jobs yet: run `forsa run`.")
+    for j in rows:
+        print(f"{j['score']:3} {j['tier']:7} {j['id']:28} {j['title'][:44]:44} | {(j['company'] or '')[:24]:24} | "
+              f"{(j['location'] or '')[:22]} [{j['source']}]")
+    return 0
 
 
 def cmd_doctor(a, root: Path) -> int:
@@ -378,6 +466,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--yes", action="store_true", help="no questions: accept the proposed (or example) values")
     s.add_argument("--offline", action="store_true", help="only the offline demo source (no network)")
     s.add_argument("--force", action="store_true")
+    s = sub.add_parser("cv", help="import your CV into master_cv.json (import FILE [--apply]) or show it")
+    s.add_argument("action", choices=["import", "show"])
+    s.add_argument("file", nargs="?")
+    s.add_argument("--apply", action="store_true", help="also update config.json and profile.md from the CV")
+    s = sub.add_parser("tailor", help="tailored CV (DOCX + PDF), match report, diff and drafts for job(s)")
+    s.add_argument("job_ids", nargs="*", help="job ids (see `forsa jobs`); none = the top 'best' jobs")
+    s.add_argument("--top", type=int, default=3)
+    s.add_argument("--rephrase", action="store_true", help="let the configured LLM reword bullets (each is checked)")
+    s.add_argument("--no-letter", action="store_true", help="skip the cover letter and outreach drafts")
+    s = sub.add_parser("jobs", help="list stored jobs with ids and scores")
+    s.add_argument("--min-score", type=int, default=0)
+    s.add_argument("--limit", type=int, default=30)
     s = sub.add_parser("doctor", help="check dependencies, config, profile, session, email")
     s.add_argument("--no-probe", action="store_true", help="do not start the LinkedIn server")
     s = sub.add_parser("run", help="run the pipeline once")
@@ -423,7 +523,7 @@ def main(argv: list[str] | None = None) -> int:
                "eval": cmd_eval, "status": cmd_status, "answer": cmd_answer, "login": cmd_login,
                "reset-session": cmd_reset_session, "schedule": cmd_schedule, "providers": cmd_providers,
                "new-provider": cmd_new_provider, "dashboard": cmd_dashboard, "applications": cmd_applications,
-               "track": cmd_track, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
+               "track": cmd_track, "cv": cmd_cv, "tailor": cmd_tailor, "jobs": cmd_jobs, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
     try:
         return handler(args, root)
     except (cfgmod.ConfigError, profmod.ProfileError) as ex:
