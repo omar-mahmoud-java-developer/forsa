@@ -16,7 +16,7 @@ Works for any role, stack, country and seniority. English and Arabic (RTL), ligh
 
 ```bash
 git clone https://github.com/omar-mahmoud-java-developer/forsa.git && cd forsa
-docker compose up        # first build takes ~3 minutes; later starts take seconds
+docker compose up        # first build about 1-3 minutes; later starts take seconds
 ```
 
 Open <http://localhost:8000>, upload your CV, confirm what it found, press **Find jobs now**. No account or key

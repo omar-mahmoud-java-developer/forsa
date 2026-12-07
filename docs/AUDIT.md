@@ -39,3 +39,38 @@ author's home, a system prompt tuned to one stack/region/seniority, a local-only
 `config.json`/`secrets.json` the code assumed, undocumented env vars, an Apify plan that returned 403 when the $5
 credit was used up, Linux-only `run.sh` timers. None of these are present in Forsa's code; Forsa's equivalents are
 generic (see ARCHITECTURE.md).
+
+---
+
+## Run 2 (after the revamp, branch `revamp/usability-v2`, 2026-12-07)
+
+| Path | Steps a new user takes | Measured |
+|---|---|---|
+| Docker | `git clone` -> `docker compose up` -> open localhost:8000 -> upload CV -> Finish | image build 49 s (no layer cache; base images already on the machine), dashboard up at 50 s, **first real results at 61 s** (161 jobs from 4 free sources, 0 keys); tailored CV generated in the container with factuality pass and ATS OK |
+| Native | clean `python:3.12-slim`: install uv -> `uv tool install` -> `forsa init --yes --cv` -> `forsa run` | **first real results at 46 s** including installing uv and all dependencies; `radar jobs`, `forsa tailor`, `forsa doctor` all OK |
+| Claude Code | `docs/ai-setup-prompt.md` (now CV-first): the same commands as the native path, plus `forsa agent-prompt` | same commands as above, verified by the native run; the prompt no longer asks for anything the CV already says |
+| Browser | Playwright E2E on an empty folder: onboarding from CV -> feed -> detail -> tailor + download -> tracker move -> CV versions -> sources -> settings -> Arabic + dark -> mobile | 7/7 pass |
+
+Status of every blocker and major issue from run 1:
+
+| # | Sev | Status |
+|---|---|---|
+| A1 compose crash, root-owned dirs | blocker | **fixed**: named volume, web onboarding, no files needed first; `FORSA_PORT` when 8000 is taken |
+| A2 no real jobs without LinkedIn | blocker | **fixed**: 4 free API sources on by default (+5 more free, 2 keyed) |
+| A3 no CV import, fake values | major | **fixed**: `init --cv` / dashboard upload -> master CV -> profile + search |
+| A4 opaque scores | major | **fixed**: 6-factor breakdown with reasons, hard caps |
+| A5 no tailored CV | major | **fixed**: `forsa tailor` + dashboard button, DOCX/PDF, factuality gate, versions |
+| A6 static dashboard | major | **fixed**: FastAPI + React dashboard |
+| A7 tracker could not move back / no saved, ghosted | major | **fixed** |
+| A8 duplicates across sources | major | **fixed**: fingerprint + canonical URL, also across runs |
+| A11 doctor did not check sources | major | **fixed**: per-source key/probe/quota with fix |
+| A14 setup prompt re-asked CV facts | major | **fixed**: CV-first prompt |
+| A9, A10, A12, A13, A15-A18 | minor | fixed (README prerequisites, banner only on init/serve, SourceError with fix, documented .env.example, AGENT.md, Docker volume, CONTRIBUTING, CI) |
+
+New issues found during run 2 and fixed before the end: `.gitignore` pattern `cv/` hid the `src/forsa/cv` package
+from git (the Docker image crashed on start); SQLite connections were shared across threads by the API (HTTP 500
+under parallel requests); host port 8000 can already be in use (added `FORSA_PORT`).
+
+Remaining minor items (not blockers): score reasons and match labels from the backend are English inside the Arabic
+UI; the PDF writer does not shape Arabic text (DOCX does); kanban drag-and-drop is mouse-only (the per-card menu works
+on touch and keyboard); the LinkedIn MCP backend is not in the default Docker image (`WITH_LINKEDIN=1`).
