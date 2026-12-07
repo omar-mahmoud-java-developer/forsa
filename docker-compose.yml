@@ -1,31 +1,23 @@
-# One command: docker compose up   (run `forsa init` once first so config.json and profile.md exist)
-# The image contains the agent AND the pinned LinkedIn MCP server (started by the agent over stdio).
-# LinkedIn sign-in needs a visible browser: run `forsa login` once on your own machine (or
-# `docker compose run --rm login` with a display) and keep the ./sessions folder.
+# One command: docker compose up   ->  open http://localhost:8000 and follow the setup screen.
+# No Python, no Node, no keys needed. Your data stays in the "forsa-data" Docker volume on this machine.
+#
+# Optional keys (Adzuna, Apify, Anthropic, email): copy .env.example to .env and fill in what you want.
+# CLI inside the container:  docker compose exec forsa forsa run   (or: forsa doctor, forsa tailor JOB_ID ...)
 services:
-  agent:
-    build: .
+  forsa:
+    build:
+      context: .
+      args:
+        WITH_LINKEDIN: "0"   # "1" adds the LinkedIn MCP server + browser (bigger image)
     image: forsa:local
     env_file:
       - path: .env
         required: false
+    ports:
+      - "127.0.0.1:8000:8000"   # reachable from this computer only
     volumes:
-      - ./config.json:/app/config.json:ro
-      - ./profile.md:/app/profile.md:ro
-      - ./data:/app/data
-      - ./sessions:/app/sessions
-      - ./output:/app/output
-      - ./logs:/app/logs
-    command: ["run", "--dry-run"]   # change to ["run"] only after you reviewed dry-run results
-  doctor:
-    build: .
-    image: forsa:local
-    env_file:
-      - path: .env
-        required: false
-    volumes:
-      - ./config.json:/app/config.json:ro
-      - ./profile.md:/app/profile.md:ro
-      - ./sessions:/app/sessions
-    command: ["doctor"]
-    profiles: ["tools"]
+      - forsa-data:/data
+    restart: unless-stopped
+
+volumes:
+  forsa-data:
