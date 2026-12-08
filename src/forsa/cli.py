@@ -242,6 +242,93 @@ def cmd_add(a, root: Path) -> int:
     return 0
 
 
+def cmd_posts(a, root: Path) -> int:
+    """Hiring posts: list | audit | add --text FILE | draft ID | send ID | skip ID."""
+    from . import llm as llmmod  # noqa: PLC0415
+    from . import postmail, posts  # noqa: PLC0415
+
+    cfg, prof, store = _setup(root)
+    if a.action == "list":
+        rows = store.posts()
+        if not rows:
+            print("No hiring posts yet. They come from Hacker News (source 'hn'), LinkedIn post searches "
+                  "(posts.linkedin_searches) or `forsa posts add --text FILE`.")
+        for p in rows:
+            print(f"{p['score']:3} {p['status']:8} {p['id']}  {(p['author'] or '?')[:24]:24} {', '.join(p['emails'])[:40]}"
+                  + (f"  ({p['reason']})" if p.get("reason") else ""))
+        return 0
+    if a.action == "audit":
+        au = posts.audit(store.posts(), cfg, store.sent_mail())
+        print(f"{au['total']} posts, {au['draftable']} can get a draft now")
+        for why, n in au["reasons"].items():
+            print(f"  {n:4}  {why}")
+        print(f"sent so far: {len(store.sent_mail())}")
+        return 0
+    if a.action == "add":
+        if not a.text:
+            print("usage: forsa posts add --text FILE [--author NAME] [--url URL]")
+            return 2
+        text = sys.stdin.read() if a.text == "-" else Path(a.text).read_text(encoding="utf-8")
+        p = postmail.score_post(posts.make("manual", text, author=a.author or "", url=a.url or ""), cfg, prof)
+        store.upsert_post(p)
+        why = posts.skip_reason(p, cfg, store.sent_mail())
+        print(f"added {p['id']} (score {p['score']}): " + (f"no draft: {why}" if why else f"next: forsa posts draft {p['id']}"))
+        return 0
+    if not a.id:
+        print(f"usage: forsa posts {a.action} POST_ID")
+        return 2
+    post = store.get_post(a.id)
+    if post is None:
+        print(f"unknown post {a.id} (see forsa posts list)")
+        return 1
+    if a.action == "skip":
+        store.set_post(a.id, status="skipped", reason="skipped by you")
+        print("skipped")
+        return 0
+    if a.action == "draft":
+        llm = llmmod.LLM(cfg["llm"]["provider"], cfg["llm"]["model"], cfg["llm"]["max_calls_per_run"])
+        try:
+            d = postmail.draft(root, cfg, store, post, llm)
+        except Exception as ex:  # noqa: BLE001
+            print(f"error: {ex}")
+            return 1
+        print(f"draft to {d['to']} ({d['written_by']}), match {d['match']}/100\n  {d['folder']}/email.txt "
+              f"(edit it if you like)\n  CV: {d['cv_pdf']}\nsend it yourself, or: forsa posts send {a.id}")
+        return 0
+    try:
+        r = postmail.send(root, cfg, store, a.id)
+    except postmail.SendRefused as ex:
+        print(f"not sent: {ex}")
+        return 3
+    print(f"sent to {r['sent_to']}: {r['subject']} (tracked as applied)")
+    return 0
+
+
+def cmd_followups(a, root: Path) -> int:
+    from . import followup  # noqa: PLC0415
+
+    cfg, prof, store = _setup(root)
+    items = followup.follow_ups(store, cfg, prof.name)
+    if not items:
+        print(f"Nothing to follow up (applications older than {cfg['tracker']['follow_up_days']} days without news).")
+    for f in items:
+        print(f"- {f['company']} | {f['title']} (applied {f['created'][:10]})\n{f['draft']}\n")
+    return 0
+
+
+def cmd_prep(a, root: Path) -> int:
+    from . import followup  # noqa: PLC0415
+
+    cfg, _prof, store = _setup(root)
+    try:
+        path = followup.prep_pack(root, cfg, store, a.job_id)
+    except KeyError:
+        print(f"unknown job {a.job_id} (see forsa jobs)")
+        return 1
+    print(f"wrote {path.relative_to(root)}")
+    return 0
+
+
 def cmd_agent_prompt(a, root: Path) -> int:
     from . import agentprompt, onboarding  # noqa: PLC0415
 
@@ -494,8 +581,12 @@ def cmd_people(a, root: Path) -> int:
         days = 0 if a.all else int(cfg["search"]["recruiters"]["keep_days"])
         print(f"deleted {store.purge_people(days)} contact(s)" + (" (all)" if a.all else f" older than {days} days"))
         return 0
-    for p in store.people():
-        print(f"{p['status']:7} {p['name']} - {p['headline']} ({p['location']}) /in/{p['username']}")
+    from . import followup  # noqa: PLC0415
+
+    prof = profmod.load(root / "profile.md")
+    for p in followup.people(store, prof.get("headline"), prof.name):
+        mark = "x" if p.get("contacted") else " "
+        print(f"[{mark}] {p['kind']:12} {p['name']}: {p['why']}\n      message: {p['message']}")
     return 0
 
 
@@ -578,6 +669,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--host")
     s.add_argument("--port", type=int)
     s.add_argument("--init", action="store_true", help="first start: create example files if none exist")
+    s = sub.add_parser("posts", help="hiring posts that ask for CVs by email: list, audit, add, draft, send, skip")
+    s.add_argument("action", choices=["list", "audit", "add", "draft", "send", "skip"], nargs="?", default="list")
+    s.add_argument("id", nargs="?")
+    s.add_argument("--text", help="with add: file with the post text ('-' = stdin)")
+    s.add_argument("--author")
+    s.add_argument("--url")
+    sub.add_parser("followups", help="applications to follow up on, with a draft note")
+    s = sub.add_parser("prep", help="interview prep pack for a job: output/prep/<job>.md")
+    s.add_argument("job_id")
     sub.add_parser("agent-prompt", help="write AGENT.md: a brief for AI assistants built from YOUR profile")
     s = sub.add_parser("stats", help="your funnel: replies and interviews by source, score and tailored CV")
     s.add_argument("--json", action="store_true")
@@ -632,7 +732,8 @@ def main(argv: list[str] | None = None) -> int:
                "new-provider": cmd_new_provider, "dashboard": cmd_dashboard, "applications": cmd_applications,
                "track": cmd_track, "cv": cmd_cv, "tailor": cmd_tailor, "jobs": cmd_jobs,
                "verify": cmd_verify, "add": cmd_add, "stats": cmd_stats,
-               "agent-prompt": cmd_agent_prompt, "serve": cmd_serve, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
+               "agent-prompt": cmd_agent_prompt, "serve": cmd_serve, "posts": cmd_posts,
+               "followups": cmd_followups, "prep": cmd_prep, "people": cmd_people, "templates": cmd_templates, "privacy-check": cmd_privacy_check}[args.cmd]
     try:
         return handler(args, root)
     except (cfgmod.ConfigError, profmod.ProfileError) as ex:

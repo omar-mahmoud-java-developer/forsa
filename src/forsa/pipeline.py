@@ -157,6 +157,10 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
     if dup_old:
         res.steps.append(f"dedupe: {dup_old} job(s) already known from another source")
 
+    # 2b) hiring posts: collect, score, draft emails (drafts only; sending is a separate, user-clicked step) --------
+    if cfg["posts"]["enabled"]:
+        _hiring_posts(root, cfg, profile, store, providers, llm, res)
+
     # 3) advice + drafts (LLM, no tools; skipped when no provider) --------------------------------
     if llm.enabled:
         n, problems = judge.run(root, cfg, _profile_block(profile), _job_block, store, llm, int(cfg["llm"]["judge_per_run"]))
@@ -185,6 +189,9 @@ def run(root: Path, cfg: dict, profile: Profile, store: Store, providers: list[P
                                  "applications": res.applications, "connects": res.connects, "backends": res.backends})
     for name, ok, n, err, fix, secs in source_log:
         store.add_source_run(run_id, name, ok, n, err, fix, secs)
+    from . import followup  # noqa: PLC0415
+
+    followup.sync_people(store)
     ghost_days = int(cfg["tracker"]["ghosted_after_days"])
     if ghost_days > 0:
         n = store.mark_ghosted(ghost_days)
@@ -402,3 +409,40 @@ def _apply(cfg, profile, store, dry, limiter, driver_factory, res) -> None:
         limiter.record("apply")
         rec["status"] = "applied" if r_ok else why or ("dry run" if r_ok is None else "failed")
         res.applications.append(rec)
+
+
+def _hiring_posts(root, cfg, profile, store, providers, llm, res, hn_fetch=None) -> None:
+    from . import postmail, posts, postsources  # noqa: PLC0415
+
+    found: list[dict] = []
+    names = cfg["sources"]["enabled"]
+    try:
+        if "hn" in names:
+            found += postsources.from_hn(fetch=hn_fetch)
+        li = next((p for p in providers if p.name == "linkedin"), None)
+        if li is not None and cfg["posts"]["linkedin_searches"]:
+            found += postsources.from_linkedin(li, cfg["posts"]["linkedin_searches"])
+    except Exception as ex:  # noqa: BLE001 - posts must never stop the run
+        res.steps.append(f"hiring posts: FAILED ({str(ex)[:100]})")
+    new = 0
+    for p in found:
+        postmail.score_post(p, cfg, profile)
+        new += store.upsert_post(p)
+    sent = store.sent_mail()
+    drafted = skipped = 0
+    for p in store.posts(status="new"):
+        why = posts.skip_reason(p, cfg, sent)
+        if why:
+            store.set_post(p["id"], status="skipped", reason=why)
+            skipped += 1
+            continue
+        if drafted >= int(cfg["posts"]["max_drafts_per_run"]):
+            continue  # stays "new": next run
+        try:
+            postmail.draft(root, cfg, store, p, llm)
+            drafted += 1
+        except Exception as ex:  # noqa: BLE001
+            store.set_post(p["id"], reason=f"draft failed: {str(ex)[:120]}")
+    if found or drafted or skipped:
+        res.steps.append(f"hiring posts: {len(found)} found ({new} new), {drafted} email draft(s), {skipped} skipped "
+                         "(see `forsa posts audit`)")

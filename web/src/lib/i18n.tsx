@@ -1,6 +1,18 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 const en = {
+  nav_posts: "Hiring posts", nav_people: "People",
+  posts: "Hiring posts", postsHint: "Posts that ask for CVs by email. Forsa drafts each email with a tailored CV; you read it and decide.",
+  addPost: "Paste a hiring post", postText: "Post text (with the email address)", postAuthor: "Author (optional)",
+  draft: "Make draft", drafting: "Drafting…", send: "Send", sending: "Sending…", skip: "Skip", sentTo: "Sent to",
+  editEmail: "Email (you can edit it)", saveEmail: "Save text", attached: "Attached CV",
+  sendOff: "Sending is off. To allow it, set safety.send_emails to true and safety.dry_run to false in config.json yourself.",
+  sendNote: "Clicking Send emails this text with the CV from your mailbox. Each click sends one email.",
+  todaySent: "Sent today", audit: "Why posts got no draft", noPostsTitle: "No hiring posts yet", noPostsBody: "Turn on the Hacker News source, add LinkedIn post searches in config.json, or paste a post here.",
+  st_new: "new", st_drafted: "draft ready", st_sent: "sent", st_skipped: "skipped",
+  people: "People", peopleHint: "Recruiters, hiring teams and post authors. The messages are drafts: Forsa never sends them.",
+  copy: "Copy message", copied: "Copied", contacted: "I contacted them", why: "Why listed", noPeopleTitle: "Nobody here yet", noPeopleBody: "People appear when you draft emails to hiring posts, or when the recruiter search is on.",
+  followups: "Follow up", followupsHint: "Applications with no news for a while. Copy the note and send it yourself.", prep: "Interview prep", prepMake: "Prep pack",
   appTagline: "Your job radar",
   nav_jobs: "Jobs", nav_tracker: "Tracker", nav_cvs: "CV versions", nav_sources: "Sources & runs", nav_settings: "Profile & settings",
   dryRun: "Dry run: nothing is ever sent", live: "Live mode",
@@ -46,6 +58,18 @@ const en = {
 };
 type Dict = typeof en;
 const ar: Dict = {
+  nav_posts: "بوستات التوظيف", nav_people: "الناس",
+  posts: "بوستات التوظيف", postsHint: "بوستات بتطلب السيرة بالإيميل. فرصة بتكتب لكل بوست إيميل مسودة مع سيرة مفصّلة، وأنت تقرأ وتقرر.",
+  addPost: "الصق بوست توظيف", postText: "نص البوست (فيه الإيميل)", postAuthor: "صاحب البوست (اختياري)",
+  draft: "اكتب مسودة", drafting: "جارٍ الكتابة…", send: "ابعت", sending: "جارٍ الإرسال…", skip: "تخطَّ", sentTo: "اتبعت لـ",
+  editEmail: "الإيميل (تقدر تعدّله)", saveEmail: "احفظ النص", attached: "السيرة المرفقة",
+  sendOff: "الإرسال مقفول. علشان تفتحه، خلّي safety.send_emails بـ true و safety.dry_run بـ false في config.json بنفسك.",
+  sendNote: "لما تضغط «ابعت» الإيميل ده يتبعت بالسيرة من إيميلك. كل ضغطة = إيميل واحد.",
+  todaySent: "اتبعت النهارده", audit: "ليه بوستات ما اتكتبلهاش مسودة", noPostsTitle: "لسه مفيش بوستات توظيف", noPostsBody: "شغّل مصدر Hacker News، أو ضيف بحث بوستات LinkedIn في config.json، أو الصق بوست هنا.",
+  st_new: "جديد", st_drafted: "المسودة جاهزة", st_sent: "اتبعت", st_skipped: "متخطّى",
+  people: "الناس", peopleHint: "مسؤولو توظيف وفرق التوظيف وأصحاب البوستات. الرسائل مسودات: فرصة ما بتبعتهاش أبداً.",
+  copy: "انسخ الرسالة", copied: "اتنسخت", contacted: "كلّمته", why: "ليه موجود", noPeopleTitle: "لسه مفيش حد", noPeopleBody: "الناس بيظهروا لما تكتب مسودات لبوستات التوظيف، أو لما بحث مسؤولي التوظيف يكون شغال.",
+  followups: "تابع معاهم", followupsHint: "طلبات من غير أي رد بقالها فترة. انسخ الرسالة وابعتها بنفسك.", prep: "التحضير للمقابلة", prepMake: "ملف التحضير",
   appTagline: "رادار وظائفك",
   nav_jobs: "الوظائف", nav_tracker: "المتابعة", nav_cvs: "نسخ السيرة", nav_sources: "المصادر والتشغيل", nav_settings: "الملف والإعدادات",
   dryRun: "تجربة: لا يُرسَل أي شيء", live: "وضع حقيقي",

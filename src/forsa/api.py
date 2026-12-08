@@ -67,6 +67,20 @@ class TailorBody(BaseModel):
     cover_letter: bool = True
 
 
+class AddPost(BaseModel):
+    text: str
+    author: str = ""
+    url: str = ""
+
+
+class EmailEdit(BaseModel):
+    text: str
+
+
+class Contacted(BaseModel):
+    contacted: bool = True
+
+
 class SaveApp(BaseModel):
     job_id: str = ""
     company: str = ""
@@ -388,7 +402,14 @@ def create_app(root: Path | None = None) -> FastAPI:
     @app.patch("/api/applications/{key:path}")
     def move(key: str, body: MoveApp, store: Store = Depends(get_store)):
         try:
-            return store.move_application(key, body.status, body.notes)
+            row = store.move_application(key, body.status, body.notes)
+            if body.status == "interview" and row.get("job_id") and store.get_job(row["job_id"]):
+                from . import followup  # noqa: PLC0415
+
+                cfg = _cfg_or_none(app.state.root or project_root())
+                if cfg:
+                    followup.prep_pack(app.state.root or project_root(), cfg, store, row["job_id"])
+            return row
         except KeyError:
             raise HTTPException(404, "application not found") from None
         except ValueError as ex:
@@ -398,6 +419,114 @@ def create_app(root: Path | None = None) -> FastAPI:
     def delete_app(key: str, store: Store = Depends(get_store)):
         if not store.delete_application(key):
             raise HTTPException(404, "application not found")
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ hiring posts, follow-ups, prep, people
+    @app.get("/api/posts")
+    def list_posts(r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        from . import posts as postsmod  # noqa: PLC0415
+
+        cfg = need_cfg(r)
+        rows = store.posts()
+        for p in rows:
+            if p.get("draft_folder") and (r / p["draft_folder"] / "email.txt").exists():
+                p["email"] = (r / p["draft_folder"] / "email.txt").read_text(encoding="utf-8")
+                p["email_meta"] = json.loads((r / p["draft_folder"] / "email.json").read_text(encoding="utf-8"))
+        s = cfg["safety"]
+        return {"items": rows, "audit": postsmod.audit(rows, cfg, store.sent_mail()), "sent": store.sent_mail()[:100],
+                "can_send": bool(s["send_emails"] and not s["dry_run"]), "sent_today": store.sent_today(),
+                "max_per_day": cfg["posts"]["max_sends_per_day"]}
+
+    @app.post("/api/posts")
+    def add_post(body: AddPost, r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        from . import postmail  # noqa: PLC0415
+        from . import posts as postsmod  # noqa: PLC0415
+
+        cfg = need_cfg(r)
+        if len(body.text.strip()) < 20:
+            raise HTTPException(422, "paste the whole post text")
+        p = postmail.score_post(postsmod.make("manual", body.text, author=body.author, url=body.url), cfg,
+                                profmod.load(r / "profile.md"))
+        store.upsert_post(p)
+        return {"id": p["id"], "score": p["score"], "skip_reason": postsmod.skip_reason(p, cfg, store.sent_mail())}
+
+    @app.post("/api/posts/{post_id}/draft")
+    def draft_post(post_id: str, r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        from . import llm as llmmod  # noqa: PLC0415
+        from . import postmail  # noqa: PLC0415
+        from .tailor import FactualityError, TailorError  # noqa: PLC0415
+
+        cfg = need_cfg(r)
+        p = store.get_post(post_id)
+        if p is None:
+            raise HTTPException(404, "post not found")
+        if not p["emails"]:
+            raise HTTPException(422, "this post has no email address")
+        llm = llmmod.LLM(cfg["llm"]["provider"], cfg["llm"]["model"], cfg["llm"]["max_calls_per_run"])
+        try:
+            return postmail.draft(r, cfg, store, p, llm)
+        except FactualityError as ex:
+            return JSONResponse({"detail": str(ex), "problems": ex.problems}, status_code=422)
+        except TailorError as ex:
+            raise HTTPException(409, str(ex)) from None
+
+    @app.put("/api/posts/{post_id}/email")
+    def edit_email(post_id: str, body: EmailEdit, r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        p = store.get_post(post_id)
+        if p is None or not p.get("draft_folder"):
+            raise HTTPException(404, "no draft for this post")
+        if not 10 <= len(body.text) <= 6000:
+            raise HTTPException(422, "the email must be between 10 and 6000 characters")
+        (r / p["draft_folder"] / "email.txt").write_text(body.text, encoding="utf-8")
+        return {"ok": True}
+
+    @app.post("/api/posts/{post_id}/send")
+    def send_post(post_id: str, r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        from . import postmail  # noqa: PLC0415
+
+        cfg = need_cfg(r)
+        cfgmod.load_dotenv(r / ".env")
+        try:
+            return postmail.send(r, cfg, store, post_id)
+        except postmail.SendRefused as ex:
+            raise HTTPException(409, str(ex)) from None
+        except Exception as ex:  # noqa: BLE001 - SMTP problems become one readable line
+            raise HTTPException(502, f"the mail server refused: {str(ex)[:160]}") from None
+
+    @app.post("/api/posts/{post_id}/skip")
+    def skip_post(post_id: str, store: Store = Depends(get_store)):
+        store.set_post(post_id, status="skipped", reason="skipped by you")
+        return {"ok": True}
+
+    @app.get("/api/followups")
+    def get_followups(r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        from . import followup  # noqa: PLC0415
+
+        cfg = need_cfg(r)
+        return followup.follow_ups(store, cfg, profmod.load(r / "profile.md").name)
+
+    @app.post("/api/jobs/{job_id}/prep")
+    def prep(job_id: str, r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        from . import followup  # noqa: PLC0415
+
+        cfg = need_cfg(r)
+        try:
+            path = followup.prep_pack(r, cfg, store, job_id)
+        except KeyError:
+            raise HTTPException(404, "job not found") from None
+        return {"path": str(path.relative_to(r)), "text": path.read_text(encoding="utf-8")}
+
+    @app.get("/api/people")
+    def get_people(r: Path = Depends(get_root), store: Store = Depends(get_store)):
+        from . import followup  # noqa: PLC0415
+
+        prof = profmod.load(r / "profile.md")
+        followup.sync_people(store)
+        return followup.people(store, prof.get("headline"), prof.name)
+
+    @app.post("/api/people/{key:path}/contacted")
+    def contacted(key: str, body: Contacted, store: Store = Depends(get_store)):
+        store.set_contacted(key, body.contacted)
         return {"ok": True}
 
     # ------------------------------------------------------------------ runs & stats

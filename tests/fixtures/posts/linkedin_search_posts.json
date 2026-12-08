@@ -1,0 +1,5 @@
+{"sections": {"main": "Feed post\nAna Example • 2nd\nTalent Partner at Example Labs\n1d\nWe're hiring a Data Engineer (Python, Airflow, dbt) in Lisbon. Send your CV to talent@example.com\n… more\nFeed post\nBob Sample • 3rd+\nSoftware Engineer\n2d\nI'm looking for a new role in data engineering. #opentowork"},
+ "references": {"main": [
+   {"kind": "feed_post", "url": "/feed/update/urn:li:activity:1111/"},
+   {"kind": "person", "text": "Ana Example", "url": "/in/ana-example-0000/"},
+   {"kind": "feed_post", "url": "/feed/update/urn:li:activity:2222/"}]}}
