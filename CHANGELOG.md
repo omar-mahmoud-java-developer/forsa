@@ -2,6 +2,8 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [SemVer](https://semver.org).
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-08 (hiring posts)
 ### Added
 - Hiring posts (Hacker News, LinkedIn post search, pasted): email drafts with a tailored CV; sending only on a click
   with `safety.send_emails` on; caps and repeat rules; `forsa posts …`; dashboard tab "Hiring posts".
