@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forsa"
-version = "0.2.0"
+version = "0.3.0"
 description = "Self-hosted job-search agent: finds jobs, scores them against your profile, drafts applications and keeps you in control. Dry-run by default."
 readme = "README.md"
 license = { text = "MIT" }
