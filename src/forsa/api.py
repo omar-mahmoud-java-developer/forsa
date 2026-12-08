@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import logging
 import os
+import shutil
 import threading
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,7 @@ class Onboard(BaseModel):
     work_modes: list[str] = ["remote", "hybrid", "onsite"]
     sources: list[str] = []
     llm_provider: str = "none"
+    home: str = ""
     force: bool = False
 
 
@@ -133,8 +135,9 @@ def create_app(root: Path | None = None) -> FastAPI:
     @app.get("/api/health")
     def health(r: Path = Depends(get_root)):
         cfg = _cfg_or_none(r)
-        return {"version": __version__, "set_up": cfg is not None, "has_cv": onboarding.master_path(r).exists(),
-                "dry_run": cfg["safety"]["dry_run"] if cfg else True, "run": _RUN}
+        return {"version": __version__, "set_up": cfg is not None, "ai": ai_available(),
+                "has_cv": onboarding.master_path(r).exists(), "run": _RUN,
+                "dry_run": cfg["safety"]["dry_run"] if cfg else True}
 
     @app.get("/api/sources")
     def sources(r: Path = Depends(get_root), store: Store = Depends(get_store)):
@@ -182,13 +185,20 @@ def create_app(root: Path | None = None) -> FastAPI:
             raise HTTPException(409, "already set up (send force=true to overwrite config.json and profile.md)")
         from .cv import builder  # noqa: PLC0415
 
+        if body.llm_provider == "claude-cli" and not ai_available()["claude-cli"]:
+            raise HTTPException(422, "Claude Code is not installed here (inside Docker it never is): "
+                                     "choose 'none', or 'anthropic' with ANTHROPIC_API_KEY in .env")
         master = onboarding.load_master(r)
         suggestion = builder.suggest(master) if master else None
+        home = body.home.strip()
+        if suggestion and home:
+            suggestion["profile"]["location"] = home
         overrides: dict[str, Any] = {"llm.provider": body.llm_provider}
         if body.titles:
             overrides["search.titles"] = body.titles
-        if body.locations:
-            overrides["search.locations"] = [{"name": x} for x in body.locations]
+        places = list(dict.fromkeys(([home] if home else []) + [x.strip() for x in body.locations if x.strip()]))
+        if places:
+            overrides["search.locations"] = [{"name": x} for x in places]
         if body.work_modes:
             overrides["search.work_modes"] = body.work_modes
         unknown = [s for s in body.sources if s not in pbase.known()]
@@ -570,6 +580,12 @@ def create_app(root: Path | None = None) -> FastAPI:
 
 def _now() -> str:
     return dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ai_available() -> dict[str, bool]:
+    """Which AI writing choices work on this machine (Docker has no Claude Code inside)."""
+    return {"none": True, "claude-cli": shutil.which("claude") is not None,
+            "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY"))}
 
 
 def _cfg_or_none(r: Path) -> dict | None:

@@ -19,9 +19,11 @@ from collections.abc import Callable
 from .web import MAX_BYTES, open_public
 
 BASE = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
+DETAIL = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 PAGE_SIZE = 10
 PAUSE = 6
+DETAIL_PAUSE = 3
 SLOW_PAUSE = 12
 WAITS = (60, 180)  # seconds before the 1st and 2nd retry after a 429
 MAX_RETRY_AFTER = 300
@@ -67,6 +69,28 @@ def parse_cards(page: str) -> list[dict]:
                         "company": _between(block, "base-search-card__subtitle", "h4"),
                         "location": _between(block, "job-search-card__location", "span")})
     return out
+
+
+def detail_url(job_id: str) -> str:
+    return DETAIL + urllib.parse.quote(str(job_id), safe="")
+
+
+_BLOCK = re.compile(r"<\s*(br|/p|/li|/h[1-6]|/div|/ul|/ol)\b[^>]*>", re.I)
+
+
+def parse_detail(page: str) -> dict:
+    """{"description": text} from a public job page; line breaks kept, markup removed. Empty when not found."""
+    start = page.find('class="show-more-less-html__markup')
+    if start < 0:
+        return {"description": ""}
+    start = page.find(">", start) + 1
+    end = page.find("description__job-criteria-list", start)
+    end = page.rfind("</div>", start, end) if end >= 0 else page.find("</div>\n</div>", start)
+    body = page[start:end if end > 0 else None]
+    body = re.sub(r"<\s*li\b[^>]*>", "\n- ", body, flags=re.I)
+    body = _BLOCK.sub("\n", body)
+    lines = [" ".join(html.unescape(re.sub(r"<[^<>]*>", " ", ln)).split()) for ln in body.split("\n")]
+    return {"description": "\n".join(ln for ln in lines if ln)}
 
 
 def http_get(url: str, timeout: float = 30) -> str:

@@ -36,13 +36,24 @@ class SendRefused(RuntimeError):
     """Sending is not allowed right now. The message says why and how to allow it."""
 
 
-_ROLE = re.compile(r"(?:hiring|looking for|seeking)\s+(?:an?\s+)?(?:experienced\s+)?"
-                   r"([A-Z][\w+#./-]*(?:\s+[A-Z][\w+#./-]*){0,4})")
+_COMPANY = re.compile(r"\b(labs?|inc|ltd|llc|gmbh|co|corp|company|group|analytics|technologies|technology|tech|"
+                      r"solutions|software|systems|studio|studios|ventures|digital|ai|hq|careers|jobs|hiring|team)\.?$",
+                      re.I)
 
 
 def role_of(post: dict) -> str:
-    m = _ROLE.search(post["text"])
-    return (m.group(1) if m else posts.as_job(post).title)[:80]
+    """The role the post names, or "" (the email then says "the role in your post")."""
+    return posts.role(post)
+
+
+def greeting(author: str) -> str:
+    """"Hi Sara," for a person, "Hi Beta Labs team," for a company, "Hello," when there is no author."""
+    author = " ".join(author.split())
+    if not author:
+        return "Hello,"
+    if _COMPANY.search(author):
+        return f"Hi {author} team,"
+    return f"Hi {author.split()[0]},"
 
 
 def score_post(post: dict, cfg: dict, profile) -> dict:
@@ -61,7 +72,6 @@ def _strip_never(text: str, terms: list[str]) -> str:
 
 def template_email(master: dict, post: dict, match: dict, cfg: dict) -> str:
     c = master.get("contact", {})
-    first = (post.get("author") or "").split()[0] if post.get("author") else ""
     opening = re.split(r"(?<=[.!?])\s+", master.get("summary", "") or "")[0]
     proof = []
     for r in match.get("rows", []):
@@ -72,8 +82,10 @@ def template_email(master: dict, post: dict, match: dict, cfg: dict) -> str:
                 proof.append(ev)
         if len(proof) >= 2:
             break
-    body = [f"Hi {first}," if first else "Hello,", "",
-            f"I saw your post about the {role_of(post)} role and would like to apply."]
+    role = role_of(post)
+    body = [greeting(post.get("author") or ""), "",
+            f"I saw your post about the {role} role and would like to apply." if role else
+            "I saw your hiring post and would like to apply."]
     if opening:
         body.append(_strip_never(opening, cfg["posts"]["never_mention"]))
     if proof:
@@ -111,7 +123,6 @@ def draft(root: Path, cfg: dict, store, post: dict, llm=None) -> dict:
     if not master:
         raise TailorError("no master CV yet: run `forsa cv import YOUR_CV.pdf`")
     job = posts.as_job(post)
-    job.title = role_of(post)
     score_job(job, cfg)
     store.upsert_job({**job.to_row(), "fingerprint": fingerprint(job) if job.company else ""})
     store.set_hidden(job.id, True)  # lives under "Hiring posts", not in the job feed

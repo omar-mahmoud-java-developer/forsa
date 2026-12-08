@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-from . import onboarding
+from . import onboarding, posts
 from .cv.builder import GENERIC
 from .notify import safe_name
 from .paths import resolve
@@ -25,7 +25,8 @@ def follow_ups(store: Store, cfg: dict, name: str = "") -> list[dict]:
     days = int(cfg["tracker"]["follow_up_days"])
     out = []
     for a in store.follow_ups(days):
-        text = (f"Hi,\n\nI applied for the {a['title']} role on {a['created'][:10]} and wanted to check in. I am still "
+        what = f"for the {a['title']} role" if (a.get("title") or "").strip() else f"to {a['company']}"
+        text = (f"Hi,\n\nI applied {what} on {a['created'][:10]} and wanted to check in. I am still "
                 f"very interested and happy to share anything else that helps.\n\nThank you,\n{name}".strip())
         out.append({**a, "due_since_days": days, "draft": text})
     return out
@@ -94,8 +95,9 @@ def sync_people(store: Store) -> int:
     for p in store.posts():
         if p["status"] in ("drafted", "sent") and p.get("author"):
             key = p.get("author_url") or f"post:{p['id']}"
-            role = next((ln for ln in p["text"].splitlines() if ln.strip()), "")[:60]
-            added += store.list_person(key, p["author"], "post author", f"wrote the hiring post '{role}'",
+            role = posts.role(p)
+            why = f"wrote a hiring post for '{role}'" if role else "wrote a hiring post you answered"
+            added += store.list_person(key, p["author"], "post author", why,
                                        p.get("author_url") or p.get("url", ""))
     return added
 

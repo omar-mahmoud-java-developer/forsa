@@ -7,13 +7,14 @@ from __future__ import annotations
 import logging
 import re
 import time
+import urllib.error
 from collections.abc import Callable
 from pathlib import Path
 
 from ..models import Job
 from ..reach import linkedin_public
 from ..reach.linkedin import LinkedInChannel
-from ..reach.mcp_client import McpSession, server_command
+from ..reach.mcp_client import McpSession, McpUnavailable, server_command
 from .base import Provider, register
 
 log = logging.getLogger("forsa.linkedin")
@@ -95,6 +96,8 @@ class LinkedInProvider(Provider):
         self.notes: list[str] = []  # lines for the digest about the last search
         self._get = http_get
         self._sleep = sleep or time.sleep
+        self._mcp_missing = False  # the LinkedIn add-on is not installed: details come from public job pages
+        self._public_details = 0
 
     def _open(self):
         if self._session is None:
@@ -157,10 +160,36 @@ class LinkedInProvider(Provider):
         return list(jobs.values())
 
     def details(self, job: Job) -> Job:
-        s = self._open()
-        res = s.call("get_job_details", job_id=job.id)
-        self.channel.used.append("mcp")
-        return parse_detail(res, job)
+        if not self._mcp_missing:
+            try:
+                s = self._open()
+            except McpUnavailable:
+                self._mcp_missing = True
+                log.info("LinkedIn add-on not installed: reading public job pages for details (up to %d per run)",
+                         self.max_details)
+            else:
+                res = s.call("get_job_details", job_id=job.id)
+                self.channel.used.append("mcp")
+                return parse_detail(res, job)
+        return self._public_detail(job)
+
+    def _public_detail(self, job: Job) -> Job:
+        """Description from the public job page, politely: a pause before each, at most `max_details` per run."""
+        if self._public_details >= self.max_details:
+            return job
+        self._public_details += 1
+        self._sleep(linkedin_public.DETAIL_PAUSE)
+        try:
+            page = (self._get or linkedin_public.http_get)(linkedin_public.detail_url(job.id))
+        except urllib.error.HTTPError as ex:
+            if ex.code != 429:
+                raise
+            self._public_details = self.max_details  # LinkedIn asks us to slow down: no more pages this run
+            log.info("LinkedIn public job pages: too many requests, the other details wait for the next run")
+            return job
+        self.channel.used.append("public")
+        job.description = linkedin_public.parse_detail(page)["description"] or job.description
+        return job
 
     def search_people(self, keywords: str, location: str = "") -> list[dict]:
         from ..recruiters import parse_people  # noqa: PLC0415

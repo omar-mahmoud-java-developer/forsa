@@ -10,6 +10,7 @@ services:
       args:
         WITH_LINKEDIN: "0"   # "1" adds the LinkedIn MCP server + browser (bigger image)
     image: forsa:local
+    pull_policy: build   # rebuild on every `up` (fast, cached), so a `git pull` is never hidden by an old image
     env_file:
       - path: .env
         required: false

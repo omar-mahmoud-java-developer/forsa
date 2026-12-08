@@ -35,7 +35,24 @@ def all_skills(cv: dict) -> list[str]:
     return out
 
 
+_GENERIC = {"software engineer", "software developer", "developer", "engineer", "programmer",
+            "software development engineer", "web developer"}
+
+
+def _main_skill(text: str) -> str:
+    """First skill named in `text`, spelled as written there ("Java" from "Java Backend Engineer")."""
+    for skill in vocab.find_skills(text):
+        m = vocab.term_re(skill).search(text)
+        if m:
+            return m.group(0)
+    return ""
+
+
 def target_titles(cv: dict) -> list[str]:
+    """Job titles to search for, all taken from the CV: the headline and the last three jobs.
+
+    A generic title ("Software Engineer") is narrowed with the main skill the CV leads with ("Java Software
+    Engineer"), so the search does not fill up with unrelated stacks. Nothing is added that the CV does not say."""
     titles = []
     head = re.split(r"\s*[|·•—–-]\s+", cv.get("headline", "") or "")[0].strip()
     if head and len(head) < 60 and not vocab.find_skills(head) == [head.lower()]:
@@ -43,9 +60,12 @@ def target_titles(cv: dict) -> list[str]:
     for j in cv.get("experience", [])[:3]:
         if j.get("title") and len(j["title"]) < 60:
             titles.append(j["title"])
+    main = _main_skill(" ".join(titles[:2]) or "")
     out, seen = [], set()
     for t in titles:
         for variant in (t, _SENIORITY.sub("", t)):
+            if variant.lower() in _GENERIC and main:
+                variant = f"{main} {variant}"
             k = variant.lower()
             if k not in seen and len(variant) > 2:
                 seen.add(k)

@@ -2,6 +2,20 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com) and [SemVer](https://semver.org).
 
 ## [Unreleased]
+### Fixed (found by watching a first-time setup)
+- LinkedIn jobs came without descriptions in the Docker image (no LinkedIn add-on), so their scores were wrong and
+  the log had one error per job. Details now come from the public job page (a pause before each, up to 15 per run,
+  stop on "429 Too Many Requests"), with one log line.
+- No city in the CV: the setup page now asks where you live and puts it first in the places and in profile.md.
+- A generic job title from the CV ("Software Engineer") is narrowed with the CV's main skill ("Java Software
+  Engineer"), so the search is not filled with unrelated stacks. Titles and years still come only from the CV.
+- The setup page only offers AI writing that works on this machine (Claude Code is never inside Docker).
+- `forsa jobs` prints the reasons under each job (`--short` for one line).
+- `docker compose up` rebuilds the image, so an update is never hidden by an old image.
+- Post emails: the role after "Hiring:" is read correctly, "Hi Beta Labs team," for companies, and no broken
+  role name when the post does not say one.
+- Setup prompt: asks Arabic or English first, one question at a time, does not ask titles or years again, and lets
+  the setup page lead in Docker.
 
 ## [0.3.0] - 2026-12-08 (hiring posts)
 ### Added

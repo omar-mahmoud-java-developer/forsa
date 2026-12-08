@@ -43,7 +43,7 @@ export const api = {
 };
 
 export type RunState = { state: "idle" | "running" | "done" | "failed"; started: string | null; finished: string | null; summary: { new_jobs: number; scored: number; steps: string[] } | null; error: string | null };
-export type Health = { version: string; set_up: boolean; has_cv: boolean; dry_run: boolean; run: RunState };
+export type Health = { version: string; set_up: boolean; has_cv: boolean; dry_run: boolean; run: RunState; ai?: Record<string, boolean> };
 export type JobLight = {
   id: string; source: string; title: string; company: string; location: string; url: string; score: number;
   tier: "best" | "stretch" | "skip"; why: string; work_mode: string; posted_at: string; first_seen: string;
