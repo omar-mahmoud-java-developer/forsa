@@ -52,7 +52,8 @@ const en = {
   ob_cvBody: "Upload your CV and Forsa proposes job titles, skills, seniority and places from it. You confirm everything.",
   ob_skipCv: "Skip: use example data", ob_found: "Found in your CV", ob_years: "years", ob_skills: "skills",
   next: "Next", back: "Back", finish: "Finish and find jobs", commaHint: "Separate with commas",
-  ob_ai: "AI writing help (optional)", ai_none: "None (free, rules only)", ai_cli: "Claude Code (your subscription)", ai_api: "Anthropic API key",
+  ob_ai: "AI writing help (optional)", ai_none: "None (free, rules only)", ai_cli: "Claude Code (your subscription)", ai_api: "Anthropic API key", ai_missing: "not available here",
+  ob_home: "Where do you live?", ob_homeHint: "City and country, e.g. Cairo, Egypt. Your CV does not say, and scores need it.",
   errorTitle: "Something went wrong", retry: "Try again", loading: "Loading…",
   theme: "Theme", language: "العربية", remote: "Remote", hybrid: "Hybrid", onsite: "On-site", easyApply: "Easy Apply",
 };
@@ -109,7 +110,8 @@ const ar: Dict = {
   ob_cvBody: "ارفع سيرتك وستقترح فرصة المسميات والمهارات والخبرة والأماكن منها. أنت تؤكد كل شيء.",
   ob_skipCv: "تخطَّ: استخدم بيانات مثال", ob_found: "وجدنا في سيرتك", ob_years: "سنوات", ob_skills: "مهارة",
   next: "التالي", back: "رجوع", finish: "إنهاء والبحث عن وظائف", commaHint: "افصل بفواصل",
-  ob_ai: "مساعدة الكتابة بالذكاء الاصطناعي (اختياري)", ai_none: "بدون (مجاني، قواعد فقط)", ai_cli: "Claude Code (اشتراكك)", ai_api: "مفتاح Anthropic API",
+  ob_ai: "مساعدة الكتابة بالذكاء الاصطناعي (اختياري)", ai_none: "بدون (مجاني، قواعد فقط)", ai_cli: "Claude Code (اشتراكك)", ai_api: "مفتاح Anthropic API", ai_missing: "غير متاح هنا",
+  ob_home: "أين تعيش؟", ob_homeHint: "المدينة والدولة، مثلاً Cairo, Egypt. سيرتك لا تذكرها، والدرجات تحتاجها.",
   errorTitle: "حدث خطأ", retry: "حاول مجدداً", loading: "جارٍ التحميل…",
   theme: "المظهر", language: "English", remote: "عن بُعد", hybrid: "هجين", onsite: "من المكتب", easyApply: "تقديم سريع",
 };

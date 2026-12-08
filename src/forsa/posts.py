@@ -51,10 +51,26 @@ def make(source: str, text: str, author: str = "", author_url: str = "", url: st
             "hiring": bool(HIRING.search(text)) and not OPEN_TO_WORK.search(text)}
 
 
+_ROLE = re.compile(r"(?i:hiring|looking for|seeking)\s*:?\s+(?:(?i:an?)\s+)?(?:(?i:experienced)\s+)?"
+                   r"([A-Z][\w+#/-]*(?:\.[\w+#/-]+)*(?:\s+[A-Z][\w+#/-]*(?:\.[\w+#/-]+)*){0,4})")
+
+
+_NOT_ROLE = {"we", "i", "our", "the", "this", "now", "immediately", "urgently", "for", "in", "at", "and", "update"}
+
+
+def role(post: dict) -> str:
+    """The role a post hires for ("Backend Python Developer"), or "" when the post does not name one."""
+    for m in _ROLE.finditer(post["text"]):
+        if m.group(1).split()[0].lower() not in _NOT_ROLE:
+            return m.group(1)[:80]
+    return ""
+
+
 def as_job(post: dict) -> Job:
     """A post seen as a job, so the normal scorer and the CV tailoring work on it."""
-    first = next((ln for ln in post["text"].splitlines() if ln.strip()), "")[:120]
-    return Job(post["id"], "post:" + post["source"], first or "Hiring post", post.get("author", ""), "",
+    first = next((ln for ln in post["text"].splitlines() if ln.strip()), "")
+    title = role(post) or (first if len(first) <= 70 else first[:70].rsplit(" ", 1)[0] + "…")
+    return Job(post["id"], "post:" + post["source"], title or "Hiring post", post.get("author", ""), "",
                post.get("url", ""), post["text"], posted_at=post.get("posted_at", ""))
 
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, FileUp, Radar } from "lucide-react";
-import { api, type SourceRow, type Suggestion } from "@/lib/api";
+import { api, type Health, type SourceRow, type Suggestion } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
 import { Badge, Button, Card, ErrorBox, Field, Input, Select, Switch } from "@/components/ui";
@@ -14,12 +14,16 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const [sug, setSug] = useState<Suggestion | null>(null);
   const [titles, setTitles] = useState("");
   const [places, setPlaces] = useState("Remote");
+  const [home, setHome] = useState("");
   const [modes, setModes] = useState<string[]>(["remote", "hybrid", "onsite"]);
   const [enabled, setEnabled] = useState<string[]>(FREE_DEFAULT);
   const [ai, setAi] = useState("none");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const sources = useAsync(() => api.get<SourceRow[]>("/api/sources"));
+  const health = useAsync(() => api.get<Health>("/api/health"));
+  const aiOk = (name: string) => health.data?.ai?.[name] ?? true;
+  const askHome = !sug?.profile.location;
   const steps = [t("ob_step1"), t("ob_step2"), t("ob_step3"), t("ob_step4")];
 
   const upload = async (file: File) => {
@@ -44,7 +48,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     setErr(null);
     const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
     try {
-      await api.post("/api/onboarding", { titles: split(titles), locations: split(places), work_modes: modes, sources: enabled.length ? enabled : ["demo"], llm_provider: ai });
+      await api.post("/api/onboarding", { titles: split(titles), locations: split(places), home: askHome ? home.trim() : "", work_modes: modes, sources: enabled.length ? enabled : ["demo"], llm_provider: ai });
       onDone();
     } catch (e) {
       setErr((e as Error).message);
@@ -94,6 +98,9 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
                   {sug.notes.map((n) => <p key={n} className="text-warn">{n}</p>)}
                 </div>
               )}
+              {askHome && (
+                <Field id="ob-home" label={t("ob_home")} hint={t("ob_homeHint")}><Input id="ob-home" value={home} placeholder="Cairo, Egypt" onChange={(e) => setHome(e.target.value)} /></Field>
+              )}
               <Field id="ob-titles" label={t("titles")} hint={t("commaHint")}><Input id="ob-titles" value={titles} onChange={(e) => setTitles(e.target.value)} /></Field>
               <Field id="ob-places" label={t("locations")} hint={t("commaHint")}><Input id="ob-places" value={places} onChange={(e) => setPlaces(e.target.value)} /></Field>
               <fieldset>
@@ -125,8 +132,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
               <Field id="ob-ai" label={t("ob_ai")}>
                 <Select id="ob-ai" value={ai} onChange={(e) => setAi(e.target.value)} className="w-full">
                   <option value="none">{t("ai_none")}</option>
-                  <option value="claude-cli">{t("ai_cli")}</option>
-                  <option value="anthropic">{t("ai_api")}</option>
+                  <option value="claude-cli" disabled={!aiOk("claude-cli")}>{t("ai_cli")}{aiOk("claude-cli") ? "" : ` (${t("ai_missing")})`}</option>
+                  <option value="anthropic" disabled={!aiOk("anthropic")}>{t("ai_api")}{aiOk("anthropic") ? "" : ` (${t("ai_missing")})`}</option>
                 </Select>
               </Field>
               <p className="flex items-center gap-2 rounded-lg bg-accent-soft p-3 text-sm"><Check className="h-4 w-4 text-good" aria-hidden />{t("dryRun")}</p>

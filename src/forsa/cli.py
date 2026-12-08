@@ -373,6 +373,10 @@ def cmd_jobs(a, root: Path) -> int:
     for j in rows:
         print(f"{j['score']:3} {j['tier']:7} {j['id']:28} {j['title'][:44]:44} | {(j['company'] or '')[:24]:24} | "
               f"{(j['location'] or '')[:22]} [{j['source']}]")
+        if j.get("why") and not a.short:
+            print(f"    why: {j['why'][:200]}")
+    if rows and not a.short:
+        print("\nFull score breakdown: open the job in the dashboard (`forsa serve`).")
     return 0
 
 
@@ -684,6 +688,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("jobs", help="list stored jobs with ids and scores")
     s.add_argument("--min-score", type=int, default=0)
     s.add_argument("--limit", type=int, default=30)
+    s.add_argument("--short", action="store_true", help="one line per job, without the reasons")
     s = sub.add_parser("doctor", help="check dependencies, config, profile, session, email")
     s.add_argument("--no-probe", action="store_true", help="do not start the LinkedIn server")
     s = sub.add_parser("run", help="run the pipeline once")
