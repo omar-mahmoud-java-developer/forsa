@@ -12,7 +12,7 @@ RUN npx tsc -b && npx vite build --outDir /out --emptyOutDir
 
 # ---- stage 2: the app -------------------------------------------------------------------------
 # Base image pinned by digest (python:3.12-slim).
-FROM python@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+FROM python@sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3
 ARG WITH_LINKEDIN=0
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     FORSA_HOME=/data FORSA_HOST=0.0.0.0 FORSA_PORT=8000 FORSA_ALLOWED_HOSTS=localhost \
